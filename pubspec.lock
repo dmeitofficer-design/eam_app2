@@ -576,6 +576,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.20.3"
+  jiffy:
+    dependency: transitive
+    description:
+      name: jiffy
+      sha256: cabced5ddea4612f5e0c498df065ee8a1bd810f7ed757db910e95d2aba80161d
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.4.5"
   jni:
     dependency: transitive
     description:
@@ -896,6 +904,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  quiver:
+    dependency: transitive
+    description:
+      name: quiver
+      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.2.2"
   realtime_client:
     dependency: transitive
     description:
@@ -1090,6 +1106,22 @@ packages:
     description:
       name: syncfusion_flutter_signaturepad
       sha256: "47f1fd9cfbfe574c1c0540d29904db68ad4bc422de718bf11be224784eb7fd98"
+      url: "https://pub.dev"
+    source: hosted
+    version: "34.1.29"
+  syncfusion_flutter_xlsio:
+    dependency: "direct main"
+    description:
+      name: syncfusion_flutter_xlsio
+      sha256: "414c92fe91423a3e1745114421d0631f60d80ec700ae69462791195e94044e41"
+      url: "https://pub.dev"
+    source: hosted
+    version: "34.1.29"
+  syncfusion_officecore:
+    dependency: transitive
+    description:
+      name: syncfusion_officecore
+      sha256: "694fadc28317b350d0f15f74d46d79b167491e69073ef91295b7fdd435031582"
       url: "https://pub.dev"
     source: hosted
     version: "34.1.29"

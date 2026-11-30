@@ -17,3 +17,12 @@ class GitHubProfile {
     );
   }
 }
+/// The app's developer, shown in the drawer and the account sheet. Fixed
+/// rather than fetched: GitHub's unauthenticated API allows 60 calls an
+/// hour per network, which an office of phones on one connection exhausts.
+const developerProfile = GitHubProfile(
+  username: 'firefish46',
+  displayName: 'Md. Mehedi Hasan',
+  // github.com/<user>.png redirects to the avatar without the API.
+  avatarUrl: 'https://github.com/firefish46.png',
+);

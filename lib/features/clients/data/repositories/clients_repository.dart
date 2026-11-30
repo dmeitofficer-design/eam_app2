@@ -125,37 +125,38 @@ class ClientsRepository {
     }
   }
 
-  /// Installed machines per client (total and with expired warranty),
-  /// counting only machines the caller can see (approved ones, plus their
-  /// own submissions / everything for admins).
-  Future<Map<String, ({int total, int expired})>> getMachineStats() async {
+  /// Every installed machine the caller can see (approved ones, plus their
+  /// own submissions / everything for admins), lightly: enough for client
+  /// filters, stats and the Excel export.
+  Future<List<MachineRow>> getMachineRows() async {
     const page = 1000; // PostgREST's default row limit
-    final stats = <String, ({int total, int expired})>{};
-    final now = DateTime.now();
+    final out = <MachineRow>[];
     for (var from = 0;; from += page) {
       final rows = await _client
           .from(AppConstants.viewInstalledMachines)
-          .select('hospital_id, installation_date, warranty_period')
+          .select('hospital_id, machine_type, brand, model, serial_number, '
+              'installation_date, warranty_period')
+          .order('id')
           .range(from, from + page - 1);
-      for (final row in rows as List<dynamic>) {
-        final m = row as Map<String, dynamic>;
-        final id = m['hospital_id'] as String;
-        final installed = DateTime.parse(m['installation_date'] as String);
-        final months = m['warranty_period'] as int;
-        // Same rule as InstalledMachine.warrantyExpiryDate.
-        final expiry = DateTime(
-          installed.year + (installed.month + months - 1) ~/ 12,
-          (installed.month + months - 1) % 12 + 1,
-          installed.day,
-        );
-        final prev = stats[id] ?? (total: 0, expired: 0);
-        stats[id] = (
-          total: prev.total + 1,
-          expired: prev.expired + (now.isBefore(expiry) ? 0 : 1),
-        );
-      }
-      if (rows.length < page) return stats;
+      out.addAll((rows as List<dynamic>)
+          .map((r) => MachineRow.fromJson(r as Map<String, dynamic>)),);
+      if (rows.length < page) return out;
     }
+  }
+
+  /// Installed machines per client (total and with expired warranty).
+  static Map<String, ({int total, int expired})> machineStats(
+      List<MachineRow> rows,) {
+    final stats = <String, ({int total, int expired})>{};
+    final now = DateTime.now();
+    for (final m in rows) {
+      final prev = stats[m.hospitalId] ?? (total: 0, expired: 0);
+      stats[m.hospitalId] = (
+        total: prev.total + 1,
+        expired: prev.expired + (now.isBefore(m.warrantyExpiry) ? 0 : 1),
+      );
+    }
+    return stats;
   }
 
   Future<void> deleteClient(String id) async {
@@ -164,4 +165,44 @@ class ClientsRepository {
         .delete()
         .eq('id', id);
   }
+}
+
+/// One installed machine, as the client list needs it.
+class MachineRow {
+  const MachineRow({
+    required this.hospitalId,
+    required this.machineType,
+    required this.brand,
+    required this.model,
+    required this.installationDate,
+    required this.warrantyMonths,
+    this.serial,
+  });
+
+  factory MachineRow.fromJson(Map<String, dynamic> m) => MachineRow(
+        hospitalId: m['hospital_id'] as String,
+        machineType: m['machine_type'] as String? ?? '',
+        brand: m['brand'] as String? ?? '',
+        model: m['model'] as String? ?? '',
+        serial: m['serial_number'] as String?,
+        installationDate: DateTime.parse(m['installation_date'] as String),
+        warrantyMonths: m['warranty_period'] as int,
+      );
+
+  final String hospitalId;
+  final String machineType;
+  final String brand;
+  final String model;
+  final String? serial;
+  final DateTime installationDate;
+  final int warrantyMonths;
+
+  String get brandModel => '$brand $model'.trim();
+
+  /// Same rule as InstalledMachine.warrantyExpiryDate.
+  DateTime get warrantyExpiry => DateTime(
+        installationDate.year + (installationDate.month + warrantyMonths - 1) ~/ 12,
+        (installationDate.month + warrantyMonths - 1) % 12 + 1,
+        installationDate.day,
+      );
 }

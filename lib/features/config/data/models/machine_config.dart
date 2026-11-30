@@ -4,10 +4,14 @@ import 'package:equatable/equatable.dart';
 
 class MachineConfig extends Equatable {
   final String id;
-  final String configType; // 'genre' | 'brand' | 'machine_type'
+  final String configType; // 'genre' | 'brand' | 'machine_type' | 'model'
   final String value;
   final int sortOrder;
   final bool isActive;
+
+  /// Only set on 'model' rows: the brand and genre this model belongs to.
+  final String? brand;
+  final String? genre;
 
   const MachineConfig({
     required this.id,
@@ -15,6 +19,8 @@ class MachineConfig extends Equatable {
     required this.value,
     required this.sortOrder,
     required this.isActive,
+    this.brand,
+    this.genre,
   });
 
   factory MachineConfig.fromJson(Map<String, dynamic> json) => MachineConfig(
@@ -23,6 +29,8 @@ class MachineConfig extends Equatable {
         value: json['value'] as String,
         sortOrder: json['sort_order'] as int? ?? 0,
         isActive: json['is_active'] as bool? ?? true,
+        brand: json['brand'] as String?,
+        genre: json['genre'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -30,8 +38,10 @@ class MachineConfig extends Equatable {
         'value': value,
         'sort_order': sortOrder,
         'is_active': isActive,
+        'brand': brand,
+        'genre': genre,
       };
 
   @override
-  List<Object?> get props => [id, configType, value];
+  List<Object?> get props => [id, configType, value, brand, genre];
 }

@@ -8,13 +8,13 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../../config/presentation/bloc/config_bloc.dart';
+import '../../../config/presentation/widgets/library_field.dart';
 // IMPORT: Ensure your Engineers Bloc path is added here
 import '../../../engineers/presentation/bloc/engineers_bloc.dart'; 
 import '../../data/models/installed_machine.dart';
 import '../../data/models/machine_part.dart';
 import '../../data/repositories/machines_repository.dart';
 import '../bloc/machines_bloc.dart';
-import '../screens/machine_config_page.dart';
 import '../../data/models/engineer.dart';
 
 /// Safely resolves an engineer's identifier regardless of which field name
@@ -226,7 +226,7 @@ if (_ipCtrls.isEmpty) {
       AppFeedback.error(context, 'Please select a machine type.');
       return;
     }
-    if (_brand.isEmpty) {
+    if (_brand.trim().isEmpty) {
       AppFeedback.error(context, 'Please select a brand.');
       return;
     }
@@ -266,7 +266,7 @@ if (_ipCtrls.isEmpty) {
         id: widget.existingMachine?.id ?? '',
         hospitalId: widget.hospitalId,
         machineType: typeEnum,
-        brand: _brand,
+        brand: _brand.trim(),
         model: _modelCtrl.text.trim(),
         serialNumber: _serialCtrl.text.trim().isEmpty ? null : _serialCtrl.text.trim(),
         
@@ -352,6 +352,8 @@ if (_ipCtrls.isEmpty) {
     Widget buildMachineTypeField(ConfigState cfg) => _Field(
           label: 'Machine Type',
           child: DropdownButtonFormField<String>(
+            // keyed so a model pick updates it
+            key: ValueKey(_machineType),
             initialValue: _machineType.isEmpty ? null : _machineType,
             isExpanded: true,
             dropdownColor: AppColors.surface2,
@@ -364,20 +366,34 @@ if (_ipCtrls.isEmpty) {
 
     Widget buildBrandField(ConfigState cfg) => _Field(
           label: 'Brand',
-          child: DropdownButtonFormField<String>(
-            initialValue: _brand.isEmpty ? null : _brand,
-            isExpanded: true,
-            dropdownColor: AppColors.surface2,
-            hint: const Text('Select brand', overflow: TextOverflow.ellipsis),
-            decoration: const InputDecoration(),
-            items: cfg.brands.map((b) => DropdownMenuItem(value: b, child: Text(b, overflow: TextOverflow.ellipsis))).toList(),
-            onChanged: (v) => setState(() => _brand = v ?? ''),
+          child: LibraryField(
+            value: _brand,
+            hint: 'Type or pick a brand',
+            options: (q) => cfg.brandOptions(q),
+            onChanged: (v) => setState(() {
+              _brand = v;
+              // A library model from another brand no longer fits.
+              final m = cfg.modelNamed(_modelCtrl.text);
+              if (m != null && (m.brand ?? '').toLowerCase() != v.trim().toLowerCase()) {
+                _modelCtrl.clear();
+              }
+            }),
           ),
         );
 
-    Widget buildModelField() => _Field(
+    // Brand narrows the models; typing a genre ("500mA") finds models too.
+    Widget buildModelField(ConfigState cfg) => _Field(
           label: 'Model',
-          child: TextFormField(controller: _modelCtrl, decoration: const InputDecoration(hintText: 'e.g. GXR-S')),
+          child: LibraryField(
+            value: _modelCtrl.text,
+            hint: _brand.isEmpty ? 'Model, or a genre like 500mA' : '$_brand models',
+            options: (q) => cfg.modelOptions(q, brand: _brand),
+            onChanged: (v) => setState(() => _modelCtrl.text = v),
+            onPicked: (o) => setState(() {
+              _brand = o.brand ?? _brand;
+              _machineType = cfg.machineTypeForGenre(o.genre) ?? _machineType;
+            }),
+          ),
         );
 
     Widget buildSerialField() => _Field(
@@ -443,13 +459,13 @@ if (_ipCtrls.isEmpty) {
                         ],
 
                         if (isMobile) ...[
-                          buildModelField(),
+                          buildModelField(cfg),
                           buildSerialField(),
                         ] else ...[
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: buildModelField()),
+                              Expanded(child: buildModelField(cfg)),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(child: buildSerialField()),
                             ],
