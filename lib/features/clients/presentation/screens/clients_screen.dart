@@ -16,6 +16,7 @@ import '../../data/models/hospital_client.dart';
 import '../../data/repositories/clients_repository.dart';
 import '../bloc/clients_bloc.dart';
 import 'add_client_page.dart';
+import 'client_export.dart';
 
 /// Client list orders offered by the sort menu.
 enum ClientSort {
@@ -54,16 +55,76 @@ class _ClientsScreenState extends State<ClientsScreen> {
     if (sort.needsCounts && _machineCounts == null) await _loadCounts();
   }
 
+  /// Every visible machine; feeds the counts, the machine filters and the
+  /// export. Loaded with the screen, reloaded on pull-to-refresh.
+  List<MachineRow>? _machines;
+  String? _typeFilter;
+  String? _modelFilter;
+
+  bool get _machineFilterActive => _typeFilter != null || _modelFilter != null;
+
   Future<void> _loadCounts() async {
     setState(() => _loadingCounts = true);
     try {
-      final counts = await context.read<ClientsRepository>().getMachineStats();
-      if (mounted) setState(() => _machineCounts = counts);
+      final rows = await context.read<ClientsRepository>().getMachineRows();
+      if (mounted) {
+        setState(() {
+          _machines = rows;
+          _machineCounts = ClientsRepository.machineStats(rows);
+        });
+      }
     } catch (e) {
-      if (mounted) _showErrorSnackBar('Could not load installation counts.');
+      if (mounted) _showErrorSnackBar('Could not load installation details.');
     } finally {
       if (mounted) setState(() => _loadingCounts = false);
     }
+  }
+
+  Future<List<MachineRow>> _ensureMachines() async {
+    if (_machines == null) await _loadCounts();
+    final rows = _machines;
+    if (rows == null) throw Exception('Machines could not be loaded.');
+    return rows;
+  }
+
+  List<String> _distinct(Iterable<String> xs) =>
+      (xs.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList())
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  List<String> get _typeOptions =>
+      _distinct((_machines ?? const []).map((m) => m.machineType));
+
+  List<String> get _modelOptions => _distinct((_machines ?? const [])
+      .where((m) => _typeFilter == null || m.machineType == _typeFilter)
+      .map((m) => m.brandModel),);
+
+  /// Machine filters applied, then the chosen order.
+  List<HospitalClient> _visible(List<HospitalClient> clients) {
+    if (!_machineFilterActive) return _sorted(clients);
+    final ids = {
+      for (final m in _machines ?? const <MachineRow>[])
+        if ((_typeFilter == null || m.machineType == _typeFilter) &&
+            (_modelFilter == null || m.brandModel == _modelFilter))
+          m.hospitalId,
+    };
+    return _sorted(clients.where((c) => ids.contains(c.id)).toList());
+  }
+
+  void _clearMachineFilters() => setState(() {
+        _typeFilter = null;
+        _modelFilter = null;
+      });
+
+  void _openExport() {
+    final bloc = context.read<ClientsBloc>().state;
+    showClientExportDialog(
+      context,
+      clients: _visible(bloc.clients),
+      loadMachines: _ensureMachines,
+      scopeLabel: bloc.hasActiveFilters || _machineFilterActive
+          ? 'current filters'
+          : 'all clients',
+    );
   }
 
   List<HospitalClient> _sorted(List<HospitalClient> clients) {
@@ -107,6 +168,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   void initState() {
     super.initState();
     _fetchClients(force: false);
+    _loadCounts();
   }
 
   @override
@@ -207,7 +269,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                               buildWhen: (p, c) =>
                                   p.clients.length != c.clients.length,
                               builder: (context, state) => Text(
-                                '${state.clients.length} facilities · ${_sort.label}',
+                                '${_visible(state.clients).length} facilities · ${_sort.label}',
                                 style: theme.textTheme.bodyMedium,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -218,8 +280,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       if (canAdd)
-                        ElevatedButton.icon(
+                        Tooltip(
+                          message: 'Hold to download the list as Excel',
+                          child: ElevatedButton.icon(
                           onPressed: _openAddClient,
+                          onLongPress: _openExport,
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Add Client'),
                           style: ElevatedButton.styleFrom(
@@ -227,6 +292,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                             shape: const StadiumBorder(),
                           ),
+                        ),
                         ),
                     ],
                   ),
@@ -268,7 +334,32 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   const SizedBox(height: AppSpacing.sm),
 
                   // Filter chips
-                  _FilterRow(),
+                  _FilterRow(
+                    machineFilterActive: _machineFilterActive,
+                    onClearMachineFilters: _clearMachineFilters,
+                    machineChips: [
+                      _DropdownChip<String>(
+                        label: _typeFilter ?? 'Machine Type',
+                        isActive: _typeFilter != null,
+                        items: _typeOptions,
+                        itemLabel: (t) => t,
+                        onSelected: (t) => setState(() {
+                          _typeFilter = t;
+                          // Keep the model only if it is of this type.
+                          if (!_modelOptions.contains(_modelFilter)) _modelFilter = null;
+                        }),
+                        onCleared: () => setState(() => _typeFilter = null),
+                      ),
+                      _DropdownChip<String>(
+                        label: _modelFilter ?? 'Model',
+                        isActive: _modelFilter != null,
+                        items: _modelOptions,
+                        itemLabel: (m) => m,
+                        onSelected: (m) => setState(() => _modelFilter = m),
+                        onCleared: () => setState(() => _modelFilter = null),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -300,11 +391,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   Future<void> handleRefresh() async {
                     final bloc = context.read<ClientsBloc>();
                     bloc.add(const ClientsFetchRequested(forceRefresh: true));
-                    if (_sort.needsCounts) _loadCounts();
+                    _loadCounts();
                     await bloc.stream.firstWhere((s) => !s.isLoading);
                   }
 
-                  if (state.clients.isEmpty) {
+                  final sorted = _visible(state.clients);
+                  final filtered = state.hasActiveFilters || _machineFilterActive;
+                  if (sorted.isEmpty) {
                     return RefreshIndicator(
                       color: AppColors.accent,
                       backgroundColor: AppColors.surface1,
@@ -322,17 +415,18 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                       size: 48, color: AppColors.surface3,),
                                   const SizedBox(height: AppSpacing.sm),
                                   Text(
-                                    state.hasActiveFilters
+                                    filtered
                                         ? 'No clients match your filters.'
                                         : 'No clients yet.',
                                     style: theme.textTheme.bodyLarge
                                         ?.copyWith(color: AppColors.textSecondary),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
-                                  if (state.hasActiveFilters)
+                                  if (filtered)
                                     TextButton(
                                       onPressed: () {
                                         _searchCtrl.clear();
+                                        _clearMachineFilters();
                                         context
                                             .read<ClientsBloc>()
                                             .add(ClientsFilterCleared());
@@ -357,7 +451,6 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     );
                   }
 
-                  final sorted = _sorted(state.clients);
                   return RefreshIndicator(
                     color: AppColors.accent,
                     backgroundColor: AppColors.surface1,
@@ -397,6 +490,17 @@ class _ClientsScreenState extends State<ClientsScreen> {
 // ── Filter row ───────────────────────────────────────────────
 
 class _FilterRow extends StatelessWidget {
+  const _FilterRow({
+    required this.machineChips,
+    required this.machineFilterActive,
+    required this.onClearMachineFilters,
+  });
+
+  /// Machine type / model chips; those filters live in the screen.
+  final List<Widget> machineChips;
+  final bool machineFilterActive;
+  final VoidCallback onClearMachineFilters;
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ClientsBloc, ClientsState>(
@@ -432,11 +536,19 @@ class _FilterRow extends StatelessWidget {
                   .read<ClientsBloc>()
                   .add(const ClientsFacilityFilterChanged(null)),
             ),
-            if (state.hasActiveFilters) ...[
+            for (final chip in machineChips) ...[
+              const SizedBox(width: AppSpacing.xs),
+              chip,
+            ],
+            if (state.hasActiveFilters || machineFilterActive) ...[
               const SizedBox(width: AppSpacing.xs),
               TextButton.icon(
-                onPressed: () =>
-                    context.read<ClientsBloc>().add(ClientsFilterCleared()),
+                onPressed: () {
+                  onClearMachineFilters();
+                  if (state.hasActiveFilters) {
+                    context.read<ClientsBloc>().add(ClientsFilterCleared());
+                  }
+                },
                 icon: const Icon(Icons.close_rounded, size: 14),
                 label: const Text('Clear all'),
                 style: TextButton.styleFrom(

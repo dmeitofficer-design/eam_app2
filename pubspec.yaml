@@ -2,7 +2,7 @@ name: eam_platform
 description: Enterprise Asset Management Platform for Medical Equipment
 
 publish_to: 'none'
-version: 1.1.6+25
+version: 1.1.10+29
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -52,6 +52,7 @@ dependencies:
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
   syncfusion_flutter_pdf: 34.1.29
+  syncfusion_flutter_xlsio: 34.1.29
 
 dev_dependencies:
   flutter_test:

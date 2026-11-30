@@ -27,38 +27,24 @@ class ConfigRepository {
     return items.map((e) => e.value).toList();
   }
 
-  /// Returns all three lists in one trip
-  Future<({List<String> genres, List<String> brands, List<String> machineTypes})>
-      getAllOptions() async {
+  /// Every active option (genres, brands, machine types, models) in one trip.
+  Future<List<MachineConfig>> getAll() async {
     final data = await _client
         .from(_table)
         .select()
         .eq('is_active', true)
-        .order('sort_order', ascending: true);
-
-    final all = (data as List<dynamic>)
+        .order('sort_order', ascending: true)
+        .order('value', ascending: true);
+    return (data as List<dynamic>)
         .map((e) => MachineConfig.fromJson(e as Map<String, dynamic>))
         .toList();
-
-    return (
-      genres: all
-          .where((e) => e.configType == 'genre')
-          .map((e) => e.value)
-          .toList(),
-      brands: all
-          .where((e) => e.configType == 'brand')
-          .map((e) => e.value)
-          .toList(),
-      machineTypes: all
-          .where((e) => e.configType == 'machine_type')
-          .map((e) => e.value)
-          .toList(),
-    );
   }
 
   Future<MachineConfig> addOption({
     required String configType,
     required String value,
+    String? brand,
+    String? genre,
   }) async {
     // Get current max sort_order
     final existing = await getByType(configType);
@@ -72,10 +58,24 @@ class ConfigRepository {
           'value': value,
           'sort_order': nextOrder,
           'is_active': true,
+          if (brand != null) 'brand': brand,
+          if (genre != null) 'genre': genre,
         })
         .select()
         .single();
     return MachineConfig.fromJson(data);
+  }
+
+  Future<void> updateOption(
+    String id, {
+    required String value,
+    String? brand,
+    String? genre,
+  }) async {
+    await _client
+        .from(_table)
+        .update({'value': value, 'brand': brand, 'genre': genre})
+        .eq('id', id);
   }
 
   Future<void> deleteOption(String id) async {

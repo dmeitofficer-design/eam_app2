@@ -10,6 +10,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../../config/data/repositories/config_repository.dart';
 import '../../../config/presentation/bloc/config_bloc.dart';
+import '../../../config/presentation/widgets/library_field.dart';
 import '../../../machines/data/models/installed_machine.dart';
 import '../../../machines/data/models/machine_part.dart';
 import '../../../machines/data/repositories/machines_repository.dart';
@@ -345,7 +346,7 @@ class _AddClientViewState extends State<_AddClientView> {
         AppFeedback.error(context, 'Please select a machine type.');
         return;
       }
-      if (_brand.isEmpty) {
+      if (_brand.trim().isEmpty) {
         AppFeedback.error(context, 'Please select a brand.');
         return;
       }
@@ -362,7 +363,7 @@ class _AddClientViewState extends State<_AddClientView> {
         name: _nameCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
         district: matchDistrict(_districtCtrl.text) ?? _districtCtrl.text.trim(),
-        genre: _genre,
+        genre: _genre.trim(),
         division: _division,
         facilityType: _facilityType,
         contactPersonName: _contactNameCtrl.text.trim(),
@@ -393,7 +394,7 @@ class _AddClientViewState extends State<_AddClientView> {
           id: '',
           hospitalId: saved.id,
           machineType: typeEnum,
-          brand: _brand,
+          brand: _brand.trim(),
           model: _machineModelCtrl.text.trim(),
           serialNumber: _machineSerialCtrl.text.trim().isEmpty
               ? null
@@ -669,26 +670,25 @@ class _AddClientViewState extends State<_AddClientView> {
                           ),
                           right: BlocBuilder<ConfigBloc, ConfigState>(
                             builder: (context, cfg) => _Field(
-                              label: 'Genre / Specialty',
-                              child: DropdownButtonFormField<String>(
-                                initialValue: (cfg.genres.contains(_genre) &&
-                                        _genre.isNotEmpty)
-                                    ? _genre
-                                    : null,
-                                dropdownColor: AppColors.surface2,
-                                hint: const Text('Select genre'),
-                                decoration: const InputDecoration(),
-                                items: [
-                                  ...cfg.genres.map(
-                                    (g) => DropdownMenuItem(
-                                      value: g,
-                                      child: Text(g),
-                                    ),
-                                  ),
-                                ],
-                                onChanged: (v) =>
-                                    setState(() => _genre = v ?? ''),
-                                validator: (v) => (v == null || v.isEmpty)
+                              label: 'Genre',
+                              // Typing "500mA" also offers matching models;
+                              // picking one fills the machine below.
+                              child: LibraryField(
+                                value: _genre,
+                                hint: 'e.g. 500mA X-ray',
+                                options: (q) => cfg.genreOptions(q, brand: _addMachine ? _brand : ''),
+                                onChanged: (v) => setState(() => _genre = v),
+                                onPicked: (o) {
+                                  setState(() => _machineType =
+                                      cfg.machineTypeForGenre(o.genre) ?? _machineType,);
+                                  if (!o.isModel) return;
+                                  setState(() {
+                                    _brand = o.brand ?? _brand;
+                                    _machineModelCtrl.text = o.model!;
+                                    if (!_isEdit) _addMachine = true;
+                                  });
+                                },
+                                validator: (v) => (v == null || v.trim().isEmpty)
                                     ? 'Required'
                                     : null,
                               ),
@@ -818,6 +818,7 @@ class _AddClientViewState extends State<_AddClientView> {
                         const SizedBox(height: AppSpacing.md),
                         _MachineSection(
                           brand: _brand,
+                          genre: _genre,
                           machineType: _machineType,
                           machineModelCtrl: _machineModelCtrl,
                           machineSerialCtrl: _machineSerialCtrl,
@@ -854,6 +855,15 @@ class _AddClientViewState extends State<_AddClientView> {
                           xrayTubeCtrl: _xrayTubeCtrl,
                           xrayGeneratorCtrl: _xrayGeneratorCtrl,
                           onBrandChanged: (v) => setState(() => _brand = v),
+                          onModelPicked: (o) => setState(() {
+                            _brand = o.brand ?? _brand;
+                            if (_genre.isEmpty) _genre = o.genre ?? '';
+                            _machineType = context
+                                    .read<ConfigBloc>()
+                                    .state
+                                    .machineTypeForGenre(o.genre) ??
+                                _machineType;
+                          }),
                           onTypeChanged: (v) =>
                               setState(() => _machineType = v),
                           onDateTap: _pickDate,
@@ -936,6 +946,7 @@ class _AddClientViewState extends State<_AddClientView> {
 class _MachineSection extends StatelessWidget {
   const _MachineSection({
     required this.brand,
+    required this.genre,
     required this.machineType,
     required this.machineModelCtrl,
     required this.machineSerialCtrl,
@@ -970,6 +981,7 @@ class _MachineSection extends StatelessWidget {
     required this.xrayTubeCtrl,
     required this.xrayGeneratorCtrl,
     required this.onBrandChanged,
+    required this.onModelPicked,
     required this.onTypeChanged,
     required this.onDateTap,
     required this.onWarrantyChanged,
@@ -978,6 +990,7 @@ class _MachineSection extends StatelessWidget {
   });
 
   final String brand;
+  final String genre;
   final String machineType;
   final TextEditingController machineModelCtrl;
   final TextEditingController machineSerialCtrl;
@@ -1018,6 +1031,7 @@ class _MachineSection extends StatelessWidget {
   final TextEditingController xrayGeneratorCtrl;
 
   final ValueChanged<String> onBrandChanged;
+  final ValueChanged<LibraryOption> onModelPicked;
   final ValueChanged<String> onTypeChanged;
   final VoidCallback onDateTap;
   final ValueChanged<int> onWarrantyChanged;
@@ -1064,6 +1078,8 @@ class _MachineSection extends StatelessWidget {
                   left: _Field(
                     label: 'Machine Type',
                     child: DropdownButtonFormField<String>(
+                      // keyed so a genre / model pick updates it
+                      key: ValueKey(machineType),
                       initialValue: (cfg.machineTypes.contains(machineType) &&
                               machineType.isNotEmpty)
                           ? machineType
@@ -1082,29 +1098,32 @@ class _MachineSection extends StatelessWidget {
                   ),
                   right: _Field(
                     label: 'Brand',
-                    child: DropdownButtonFormField<String>(
-                      initialValue: (cfg.brands.contains(brand) && brand.isNotEmpty)
-                          ? brand
-                          : null,
-                      dropdownColor: AppColors.surface2,
-                      hint: const Text('Select brand'),
-                      decoration: const InputDecoration(),
-                      items: cfg.brands
-                          .map((b) => DropdownMenuItem(
-                                value: b,
-                                child: Text(b),
-                              ),)
-                          .toList(),
-                      onChanged: (v) => onBrandChanged(v ?? ''),
+                    child: LibraryField(
+                      value: brand,
+                      hint: 'Type or pick a brand',
+                      options: (q) => cfg.brandOptions(q, genre: genre),
+                      onChanged: (v) {
+                        // A library model from another brand no longer fits.
+                        final m = cfg.modelNamed(machineModelCtrl.text);
+                        if (m != null && (m.brand ?? '').toLowerCase() != v.trim().toLowerCase()) {
+                          machineModelCtrl.clear();
+                        }
+                        onBrandChanged(v);
+                      },
                     ),
                   ),
                 ),
                 _buildTwoColumnFields(
                   left: _Field(
                     label: 'Model',
-                    child: TextFormField(
-                      controller: machineModelCtrl,
-                      decoration: const InputDecoration(hintText: 'e.g. GXR-S'),
+                    child: LibraryField(
+                      value: machineModelCtrl.text,
+                      hint: brand.isEmpty ? 'Model, or a genre like 500mA' : '$brand models',
+                      options: (q) => cfg.modelOptions(q, brand: brand, genre: genre),
+                      onChanged: (v) {
+                        machineModelCtrl.text = v;
+                      },
+                      onPicked: onModelPicked,
                     ),
                   ),
                   right: _Field(
