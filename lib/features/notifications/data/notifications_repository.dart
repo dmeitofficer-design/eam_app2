@@ -2,6 +2,7 @@
 
 import 'package:equatable/equatable.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/cache/offline_cache.dart';
 
 /// In-app notification. Rows are created by database triggers.
 class AppNotification extends Equatable {
@@ -45,11 +46,11 @@ class NotificationsRepository {
   static const _table = 'notifications';
 
   Future<List<AppNotification>> fetchRecent({int limit = 50}) async {
-    final data = await _client
+    final data = await OfflineCache.get('notifications', () => _client
         .from(_table)
         .select()
         .order('created_at', ascending: false)
-        .limit(limit);
+        .limit(limit),);
     return (data as List<dynamic>)
         .map((e) => AppNotification.fromJson(e as Map<String, dynamic>))
         .toList();

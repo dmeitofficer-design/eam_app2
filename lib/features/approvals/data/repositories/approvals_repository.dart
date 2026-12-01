@@ -7,6 +7,7 @@ import '../../../clients/data/models/hospital_client.dart';
 import '../../../machines/data/models/installed_machine.dart';
 import '../models/approval_status.dart';
 import '../models/deletion_request.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 /// A pending machine together with the name of the client it belongs to.
 class PendingMachine {
@@ -37,33 +38,33 @@ class ApprovalsRepository {
 
   // ── Submissions (clients + machines) ───────────────────────
 
-  Future<List<HospitalClient>> fetchPendingClients() async {
-    final data = await _client
+  Future<List<HospitalClient>> fetchPendingClients({bool refresh = true}) async {
+    final data = await OfflineCache.get('pending-clients', refresh: refresh, () => _client
         .from(AppConstants.tableHospitalClients)
         .select()
         .eq('approval_status', ApprovalStatus.pending.value)
-        .order('created_at', ascending: true);
+        .order('created_at', ascending: true),);
     return (data as List<dynamic>)
         .map((e) => HospitalClient.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  Future<List<PendingMachine>> fetchPendingMachines() async {
-    final data = await _client
+  Future<List<PendingMachine>> fetchPendingMachines({bool refresh = true}) async {
+    final data = await OfflineCache.get('pending-machines', refresh: refresh, () => _client
         .from(AppConstants.viewInstalledMachines)
         .select()
         .eq('approval_status', ApprovalStatus.pending.value)
-        .order('created_at', ascending: true);
+        .order('created_at', ascending: true),);
     final machines = (data as List<dynamic>)
         .map((e) => InstalledMachine.fromJson(e as Map<String, dynamic>))
         .toList();
     if (machines.isEmpty) return const [];
 
     final clientIds = machines.map((m) => m.hospitalId).toSet().toList();
-    final clients = await _client
+    final clients = await OfflineCache.get('pending-machine-clients', refresh: refresh, () => _client
         .from(AppConstants.tableHospitalClients)
         .select('id, name')
-        .inFilter('id', clientIds);
+        .inFilter('id', clientIds),);
     final names = {
       for (final c in clients as List<dynamic>)
         (c as Map<String, dynamic>)['id'] as String: c['name'] as String,
@@ -98,12 +99,12 @@ class ApprovalsRepository {
 
   /// Pending requests for super admins; the caller's own requests otherwise
   /// (the database decides which rows are visible).
-  Future<List<DeletionRequest>> fetchDeletionRequests() async {
-    final data = await _client
+  Future<List<DeletionRequest>> fetchDeletionRequests({bool refresh = true}) async {
+    final data = await OfflineCache.get('deletion-requests', refresh: refresh, () => _client
         .from(_deletionRequests)
         .select()
         .order('created_at', ascending: false)
-        .limit(100);
+        .limit(100),);
     return (data as List<dynamic>)
         .map((e) => DeletionRequest.fromJson(e as Map<String, dynamic>))
         .toList();

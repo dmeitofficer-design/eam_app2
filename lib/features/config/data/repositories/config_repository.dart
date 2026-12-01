@@ -2,6 +2,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/machine_config.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 class ConfigRepository {
   ConfigRepository({SupabaseClient? client})
@@ -28,13 +29,13 @@ class ConfigRepository {
   }
 
   /// Every active option (genres, brands, machine types, models) in one trip.
-  Future<List<MachineConfig>> getAll() async {
-    final data = await _client
+  Future<List<MachineConfig>> getAll({bool refresh = true}) async {
+    final data = await OfflineCache.get('machine-config', refresh: refresh, () => _client
         .from(_table)
         .select()
         .eq('is_active', true)
         .order('sort_order', ascending: true)
-        .order('value', ascending: true);
+        .order('value', ascending: true),);
     return (data as List<dynamic>)
         .map((e) => MachineConfig.fromJson(e as Map<String, dynamic>))
         .toList();

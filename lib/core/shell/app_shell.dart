@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import '../constants/app_constants.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/confirm_logout.dart';
 import '../../features/config/presentation/widgets/developer_tile.dart';
 import '../../features/notifications/presentation/notifications_cubit.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
@@ -19,6 +20,8 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 // Import your Blocs/Events to access them inside the refresh action
 import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/clients/presentation/bloc/clients_bloc.dart';
+import 'offline_banner.dart';
+import 'side_menu.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.child});
@@ -37,25 +40,16 @@ class AppShell extends StatelessWidget {
       label: 'Clients',
       path: '/clients',
     ),
-    _NavDest(
-      icon: Icons.engineering_rounded,
-      svg: 'nav_engineers',
-      label: 'Engineers',
-      path: '/engineers',
-    ),
   ];
 
-  static const _usersDestination = _NavDest(
-    icon: Icons.manage_accounts_rounded,
-    svg: 'nav_users',
-    label: 'Users',
-    path: '/users',
-  );
-
   int _selectedIndex(BuildContext context, List<_NavDest> destinations) {
-    final location = GoRouterState.of(context).matchedLocation;
+    // The router's state, not the shell's: pages pushed on top count too.
+    final location = GoRouter.of(context).state.matchedLocation;
     final idx = destinations.indexWhere((d) => location.startsWith(d.path));
-    return idx < 0 ? 0 : idx;
+    if (idx >= 0) return idx;
+    // Pages opened from the menu keep the Menu tab lit.
+    final inMenu = menuPaths.any(location.startsWith);
+    return inMenu ? destinations.length - 1 : 0;
   }
 
   @override
@@ -65,20 +59,11 @@ class AppShell extends StatelessWidget {
     final authState = context.watch<AuthBloc>().state;
     final isAdmin = authState is AuthAuthenticated && authState.profile.isAdmin;
     final canPurchases = authState is AuthAuthenticated && authState.profile.canManagePurchases;
-    final canEngineers = authState is AuthAuthenticated && authState.profile.canSeeEngineers;
     final awaitingReview =
         context.select<NotificationsCubit, int>((c) => c.state.awaitingReview);
+    // Engineers, Approvals and Users live in the Menu (always last).
     final destinations = [
-      for (final d in _destinations)
-        if (d.path != '/engineers' || canEngineers) d,
-      if (isAdmin)
-        _NavDest(
-          icon: Icons.fact_check_rounded,
-          svg: 'nav_approvals',
-          label: 'Approvals',
-          path: '/approvals',
-          badge: awaitingReview,
-        ),
+      ..._destinations,
       if (canPurchases)
         const _NavDest(
           icon: Icons.receipt_long_rounded,
@@ -86,7 +71,13 @@ class AppShell extends StatelessWidget {
           label: 'Purchases',
           path: '/purchases',
         ),
-      if (isAdmin) _usersDestination,
+      _NavDest(
+        icon: Icons.menu_rounded,
+        svg: 'nav_menu',
+        label: 'Menu',
+        path: _menuPath,
+        badge: isAdmin ? awaitingReview : 0,
+      ),
     ];
     final selectedIdx = _selectedIndex(context, destinations);
 
@@ -103,6 +94,17 @@ class AppShell extends StatelessWidget {
         child: child,
       );
     }
+  }
+}
+
+/// Not a route: the Menu tab opens the side menu.
+const _menuPath = '/menu';
+
+void _openDest(BuildContext context, _NavDest dest) {
+  if (dest.path == _menuPath) {
+    showSideMenu(context);
+  } else {
+    context.go(dest.path);
   }
 }
 
@@ -216,7 +218,7 @@ class _DesktopShellState extends State<_DesktopShell> {
                   return _RailItem(
                     dest: dest,
                     isSelected: isSelected,
-                    onTap: () => context.go(dest.path),
+                    onTap: () => _openDest(context, dest),
                   );
                 }),
 
@@ -318,13 +320,13 @@ class _DesktopShellState extends State<_DesktopShell> {
                           position: PopupMenuPosition.under,
                           onSelected: (value) {
                             if (value == 'profile') {
-                              context.go('/profile');
+                              context.push('/profile');
                             } else if (value == 'password') {
-                              context.go('/change-password');
+                              context.push('/change-password');
                             } else if (value == 'security') {
-                              context.go('/device-management');
+                              context.push('/device-management');
                             } else if (value == 'logout') {
-                              context.read<AuthBloc>().add(AuthLogoutRequested());
+                              confirmLogout(context);
                             }
                           },
                           itemBuilder: (BuildContext context) => [
@@ -381,7 +383,14 @@ class _DesktopShellState extends State<_DesktopShell> {
           // Vertical layout divider separator line
           Container(width: 1, color: isDark ? AppColors.surface2 : AppColors.lightSurface2),
           // Primary Sub-Tree Content Viewport
-          Expanded(child: widget.child),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(child: widget.child),
+                const OfflineBanner(),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -479,10 +488,16 @@ class _MobileShell extends StatelessWidget {
     return Scaffold(
       backgroundColor: isDark ? AppColors.surface0 : AppColors.lightSurface0,
       body: child,
-      bottomNavigationBar: _BottomBar(
-        destinations: destinations,
-        selectedIndex: selectedIndex,
-        onSelect: (idx) => context.go(destinations[idx].path),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const OfflineBanner(),
+          _BottomBar(
+            destinations: destinations,
+            selectedIndex: selectedIndex,
+            onSelect: (idx) => _openDest(context, destinations[idx]),
+          ),
+        ],
       ),
     );
   }
@@ -542,7 +557,7 @@ class _BottomBar extends StatelessWidget {
                             selected: i == selectedIndex,
                             onTap: () {
                               HapticFeedback.selectionClick();
-                              if (i != selectedIndex) onSelect(i);
+                              if (i != selectedIndex || destinations[i].path == _menuPath) onSelect(i);
                             },
                           ),
                         ),

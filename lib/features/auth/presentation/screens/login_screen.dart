@@ -1,10 +1,13 @@
 // lib/features/auth/presentation/screens/login_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../bloc/auth_bloc.dart';
 
@@ -171,29 +174,30 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       backgroundColor: AppColors.surface0,
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthError) {
+            HapticFeedback.mediumImpact();
             _showErrorSnackBar(state.message, onRetry: _submitSignIn);
           }
         },
         builder: (context, state) {
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  switchInCurve: Curves.easeInOutCubic,
-                  switchOutCurve: Curves.easeInOutCubic,
-                  child: _view == _LoginView.forgotPassword
-                    ? _buildForgotPasswordForm(theme)
-                    : _buildSignInForm(theme, state),
+          return SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: AppSpacing.lg),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: Curves.easeInOutCubic,
+                    switchOutCurve: Curves.easeInOutCubic,
+                    child: _view == _LoginView.forgotPassword
+                        ? _buildForgotPasswordForm()
+                        : _buildSignInForm(state),
+                  ),
                 ),
               ),
             ),
@@ -204,262 +208,245 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ── Layout 1: Sign In View ──────────────────────────────────────────────
-  Widget _buildSignInForm(ThemeData theme, AuthState state) {
+  Widget _buildSignInForm(AuthState state) {
     final isLoading = state is AuthLoading;
 
     return Column(
       key: const ValueKey('SignInForm'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: const Color.fromARGB(0, 26, 26, 26),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: AppColors.surface2),
-            ),
-            child: SvgPicture.asset(
-              'assets/icons/dasgboard_logo.svg',
-              width: 42,
-              height: 42,
-              placeholderBuilder: (context) => const SizedBox(
-                width: 42,
-                height: 42,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
-              ),
+        DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: DesignLook.gradient),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
+            child: Row(
+              children: [
+                Container(
+                  width: 62,
+                  height: 62,
+                  padding: const EdgeInsets.all(10),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: SvgPicture.asset('assets/icons/dasgboard_logo.svg'),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Welcome back', style: DesignType.oddlini(25, Colors.white)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'DME Client Manager · sign in to continue',
+                        style: DesignType.elms(13, Colors.white.withValues(alpha: 0.88), FontWeight.w300),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.xl),
-        Text('Welcome back.', style: theme.textTheme.displaySmall),
-        const SizedBox(height: AppSpacing.xs),
+        const SizedBox(height: 14),
+        DesignCard(
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _emailCtrl,
+                enabled: !isLoading,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.username],
+                style: designFieldText,
+                decoration: designInput(
+                  'Username',
+                  hint: 'username',
+                  prefix: const Icon(Icons.person_outline_rounded, color: DesignInk.muted, size: 20),
+                  suffix: _buildDomainDropdown(_signInDomain, (newValue) {
+                    if (newValue != null) setState(() => _signInDomain = newValue);
+                  }),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _passCtrl,
+                enabled: !isLoading,
+                obscureText: _obscureSignIn,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => isLoading ? null : _submitSignIn(),
+                style: designFieldText,
+                decoration: designInput(
+                  'Password',
+                  prefix: const Icon(Icons.lock_outline_rounded, color: DesignInk.muted, size: 20),
+                  suffix: IconButton(
+                    tooltip: _obscureSignIn ? 'Show password' : 'Hide password',
+                    onPressed: () => setState(() => _obscureSignIn = !_obscureSignIn),
+                    icon: Icon(
+                      _obscureSignIn ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                      color: DesignInk.muted,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: isLoading ? null : _openForgotPassword,
+                  child: Text(
+                    'Forgot password?',
+                    style: DesignType.elms(13.5, DesignLook.blueDeep, FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        DesignButton(
+          label: 'Sign In',
+          icon: Icons.login_rounded,
+          busy: isLoading,
+          onPressed: _submitSignIn,
+        ),
+        const SizedBox(height: 18),
         Text(
-          'DME CLIENT EAM platform.',
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: AppSpacing.xxl),
-
-        _buildFieldLabel(theme, 'USERNAME'),
-        TextField(
-          controller: _emailCtrl,
-          enabled: !isLoading,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.next,
-          style: theme.textTheme.bodyLarge,
-          decoration: InputDecoration(
-            hintText: 'username',
-            suffixIcon: _buildDomainDropdown(_signInDomain, (newValue) {
-              if (newValue != null) setState(() => _signInDomain = newValue);
-            }, theme),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        _buildFieldLabel(theme, 'PASSWORD'),
-        TextField(
-          controller: _passCtrl,
-          enabled: !isLoading,
-          obscureText: _obscureSignIn,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => isLoading ? null : _submitSignIn(),
-          style: theme.textTheme.bodyLarge,
-          decoration: InputDecoration(
-            hintText: '••••••••',
-            suffixIcon: IconButton(
-              onPressed: () => setState(() => _obscureSignIn = !_obscureSignIn),
-              icon: Icon(
-                _obscureSignIn ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                color: AppColors.textTertiary,
-                size: 20,
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: isLoading ? null : _openForgotPassword,
-            child: Text(
-              'Forgot password?',
-              style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        ElevatedButton(
-          onPressed: isLoading ? null : _submitSignIn, 
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            minimumSize: const Size(double.infinity, 52),
-          ),
-          child: isLoading
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : const Text('Sign In'),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-
-        Center(
-          child: Text(
-            'Need access? Ask your administrator to create an account.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textTertiary),
-          ),
+          'Need access? Ask your administrator to create an account.',
+          textAlign: TextAlign.center,
+          style: DesignType.elms(13, DesignInk.subtitle, FontWeight.w300),
         ),
       ],
     );
   }
 
   // ── Layout 2: Forgot Password (emailed code) ─────────────────────────────
-  Widget _buildForgotPasswordForm(ThemeData theme) {
+  Widget _buildForgotPasswordForm() {
     final busy = _resetBusy;
 
     return Column(
       key: const ValueKey('ForgotPasswordForm'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Reset Password', style: theme.textTheme.displaySmall),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          _resetCodeSent
+        DesignHeader(
+          title: 'Reset Password',
+          subtitle: _resetCodeSent
               ? 'Enter the code we emailed to $_resetEmail and choose a new password.'
               : 'We will email you a code to reset your password.',
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
+          onBack: busy ? null : () => setState(() => _view = _LoginView.signIn),
         ),
-        const SizedBox(height: AppSpacing.xl),
-
-        _buildFieldLabel(theme, 'USERNAME'),
-        TextField(
-          controller: _resetEmailCtrl,
-          enabled: !busy && !_resetCodeSent,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => busy || _resetCodeSent ? null : _sendResetCode(),
-          style: theme.textTheme.bodyLarge,
-          decoration: InputDecoration(
-            hintText: 'username',
-            suffixIcon: _buildDomainDropdown(_resetDomain, (newValue) {
-              if (newValue != null && !_resetCodeSent) setState(() => _resetDomain = newValue);
-            }, theme),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        if (_resetCodeSent) ...[
-          _buildFieldLabel(theme, 'CODE FROM EMAIL'),
-          TextField(
-            controller: _resetCodeCtrl,
-            enabled: !busy,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            style: theme.textTheme.bodyLarge,
-            decoration: const InputDecoration(hintText: '123456'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          _buildFieldLabel(theme, 'NEW PASSWORD'),
-          TextField(
-            controller: _resetPassCtrl,
-            enabled: !busy,
-            obscureText: _obscureResetPass,
-            textInputAction: TextInputAction.next,
-            style: theme.textTheme.bodyLarge,
-            decoration: InputDecoration(
-              hintText: 'Minimum 8 characters',
-              suffixIcon: IconButton(
-                onPressed: () => setState(() => _obscureResetPass = !_obscureResetPass),
-                icon: Icon(_obscureResetPass ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: AppColors.textTertiary, size: 20),
+        const SizedBox(height: 14),
+        DesignCard(
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _resetEmailCtrl,
+                enabled: !busy && !_resetCodeSent,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => busy || _resetCodeSent ? null : _sendResetCode(),
+                style: designFieldText,
+                decoration: designInput(
+                  'Username',
+                  hint: 'username',
+                  prefix: const Icon(Icons.person_outline_rounded, color: DesignInk.muted, size: 20),
+                  suffix: _buildDomainDropdown(_resetDomain, (newValue) {
+                    if (newValue != null && !_resetCodeSent) setState(() => _resetDomain = newValue);
+                  }),
+                ),
               ),
-            ),
+              if (_resetCodeSent) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _resetCodeCtrl,
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  style: designFieldText,
+                  decoration: designInput(
+                    'Code from email',
+                    hint: '123456',
+                    prefix: const Icon(Icons.pin_outlined, color: DesignInk.muted, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _resetPassCtrl,
+                  enabled: !busy,
+                  obscureText: _obscureResetPass,
+                  textInputAction: TextInputAction.next,
+                  style: designFieldText,
+                  decoration: designInput(
+                    'New password',
+                    hint: 'Minimum 8 characters',
+                    prefix: const Icon(Icons.lock_outline_rounded, color: DesignInk.muted, size: 20),
+                    suffix: IconButton(
+                      tooltip: _obscureResetPass ? 'Show password' : 'Hide password',
+                      onPressed: () => setState(() => _obscureResetPass = !_obscureResetPass),
+                      icon: Icon(
+                        _obscureResetPass ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        color: DesignInk.muted,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _resetConfirmCtrl,
+                  enabled: !busy,
+                  obscureText: _obscureResetPass,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => busy ? null : _submitNewPassword(),
+                  style: designFieldText,
+                  decoration: designInput(
+                    'Confirm password',
+                    hint: 'Re-enter new password',
+                    prefix: const Icon(Icons.lock_outline_rounded, color: DesignInk.muted, size: 20),
+                  ),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          _buildFieldLabel(theme, 'CONFIRM PASSWORD'),
-          TextField(
-            controller: _resetConfirmCtrl,
-            enabled: !busy,
-            obscureText: _obscureResetPass,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => busy ? null : _submitNewPassword(),
-            style: theme.textTheme.bodyLarge,
-            decoration: const InputDecoration(hintText: 'Re-enter new password'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-
-        const SizedBox(height: AppSpacing.md),
-        ElevatedButton(
-          onPressed: busy ? null : (_resetCodeSent ? _submitNewPassword : _sendResetCode),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            minimumSize: const Size(double.infinity, 52),
-          ),
-          child: busy
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : Text(_resetCodeSent ? 'Set New Password' : 'Send Reset Code'),
+        ),
+        const SizedBox(height: 16),
+        DesignButton(
+          label: _resetCodeSent ? 'Set New Password' : 'Send Reset Code',
+          icon: _resetCodeSent ? Icons.lock_reset_rounded : Icons.mail_outline_rounded,
+          busy: busy,
+          onPressed: _resetCodeSent ? _submitNewPassword : _sendResetCode,
         ),
         if (_resetCodeSent)
           Center(
             child: TextButton(
               onPressed: busy ? null : _sendResetCode,
-              child: Text('Resend code', style: TextStyle(color: AppColors.textSecondary)),
+              child: Text('Resend code', style: DesignType.elms(13.5, DesignInk.subtitle, FontWeight.w500)),
             ),
           ),
-        const SizedBox(height: AppSpacing.lg),
-
-        Center(
-          child: TextButton.icon(
-            onPressed: busy ? null : () => setState(() => _view = _LoginView.signIn),
-            icon: Icon(Icons.arrow_back_rounded, size: 16, color: AppColors.textSecondary),
-            label: Text('Back to Sign In', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
-          ),
-        ),
       ],
     );
   }
 
-  // ── Embedded Domain Picker Generator ─────────────────────────────────────
-  Widget _buildDomainDropdown(String currentValue, ValueChanged<String?> onChanged, ThemeData theme) {
+  // ── Embedded Domain Picker ───────────────────────────────────────────────
+  Widget _buildDomainDropdown(String currentValue, ValueChanged<String?> onChanged) {
     return Padding(
       padding: const EdgeInsets.only(right: AppSpacing.sm),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: currentValue,
           onChanged: onChanged,
-          icon: Icon(Icons.arrow_drop_down, color: AppColors.textTertiary, size: 20),
+          icon: const Icon(Icons.arrow_drop_down, color: DesignInk.muted, size: 20),
           alignment: Alignment.centerRight,
-          dropdownColor: AppColors.surface1,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textTertiary,
-            fontWeight: FontWeight.w600,
-          ),
-          items: _domains.map<DropdownMenuItem<String>>((String value) {
-            return DropdownMenuItem<String>(
-              value: value,
-              child: Text(value),
-            );
-          }).toList(),
+          dropdownColor: DesignLook.surface,
+          borderRadius: BorderRadius.circular(12),
+          style: DesignType.elms(13.5, DesignInk.subtitle, FontWeight.w500),
+          items: _domains
+              .map((value) => DropdownMenuItem<String>(value: value, child: Text(value)))
+              .toList(),
         ),
-      ),
-    );
-  }
-
-  // ── Supporting Widget UI Subroutines ─────────────────────────────────────
-  Widget _buildFieldLabel(ThemeData theme, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: Text(
-        title,
-        style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.2, color: AppColors.textTertiary, fontWeight: FontWeight.w700),
       ),
     );
   }

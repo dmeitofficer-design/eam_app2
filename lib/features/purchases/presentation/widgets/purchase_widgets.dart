@@ -120,7 +120,7 @@ class _MachinePickerState extends State<_MachinePicker> {
   Future<void> _loadClients() async {
     setState(() => _error = null);
     try {
-      final clients = await widget.clients.getClients();
+      final clients = await widget.clients.getAllClients();
       if (mounted) setState(() => _clients = clients);
     } catch (e) {
       if (mounted) setState(() => _error = ErrorFormatter.format(e));

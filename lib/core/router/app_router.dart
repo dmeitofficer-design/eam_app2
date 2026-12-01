@@ -29,6 +29,7 @@ import '../../features/purchases/data/models/purchase_bill.dart';
 import '../../features/purchases/presentation/screens/purchases_screen.dart';
 import '../../features/purchases/presentation/screens/purchase_bill_screen.dart';
 import '../shell/app_shell.dart';
+import '../shell/sub_page.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey =
     GlobalKey<NavigatorState>();
@@ -156,7 +157,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/engineers',
             pageBuilder: (context, state) => _noTransition(
-              const EngineersScreen(),
+              const MenuReturnScope(child: EngineersScreen()),
               state.pageKey,
             ),
           ),
@@ -164,7 +165,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/change-password',
             pageBuilder: (context, state) => _noTransition(
-              const ChangePasswordPage(),
+              const MenuReturnScope(child: ChangePasswordPage()),
               state.pageKey,
             ),
           ),
@@ -172,7 +173,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/profile',
             pageBuilder: (context, state) => _noTransition(
-              const ProfileScreen(),
+              const MenuReturnScope(child: ProfileScreen()),
               state.pageKey,
             ),
           ),
@@ -180,7 +181,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/approvals',
             pageBuilder: (context, state) => _noTransition(
-              const ApprovalsScreen(),
+              const MenuReturnScope(child: ApprovalsScreen()),
               state.pageKey,
             ),
           ),
@@ -206,7 +207,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/notifications',
             pageBuilder: (context, state) => _noTransition(
-              const NotificationsScreen(),
+              const MenuReturnScope(child: NotificationsScreen()),
               state.pageKey,
             ),
           ),
@@ -214,7 +215,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/trash',
             pageBuilder: (context, state) => _noTransition(
-              const TrashScreen(),
+              const MenuReturnScope(child: TrashScreen()),
               state.pageKey,
             ),
           ),
@@ -222,7 +223,7 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/users',
             pageBuilder: (context, state) => _noTransition(
-              const UsersScreen(),
+              const MenuReturnScope(child: UsersScreen()),
               state.pageKey,
             ),
           ),
@@ -230,9 +231,11 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/device-management',
             pageBuilder: (context, state) => _noTransition(
-              BlocProvider(
-                create: (context) => DeviceManagementBloc(context.read()),
-                child: const DeviceManagementScreen(),
+              MenuReturnScope(
+                child: BlocProvider(
+                  create: (context) => DeviceManagementBloc(context.read()),
+                  child: const DeviceManagementScreen(),
+                ),
               ),
               state.pageKey,
             ),

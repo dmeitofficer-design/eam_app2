@@ -5,6 +5,7 @@ import '../models/hospital_client.dart';
 import '../models/service_entry.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 class ClientsRepository {
   ClientsRepository({SupabaseClient? client})
@@ -12,66 +13,97 @@ class ClientsRepository {
 
   final SupabaseClient _client;
 
-  /// Fetch all clients with optional search + filters
-  Future<List<HospitalClient>> getClients({
-    String? searchQuery,
-    DivisionType? division,
-    FacilityType? facilityType,
-  }) async {
-    final query = _client
-        .from(AppConstants.tableHospitalClients)
-        .select()
-        .order('name', ascending: true);
+  static const _pageLimit = 1000; // PostgREST's default row limit
 
-    // Note: Supabase Flutter SDK builds queries via chaining;
-    // we conditionally apply filters below.
-    final List<dynamic> data;
-
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      // Full-text search on name, or ilike on phone/address
-      data = await _client
-          .from(AppConstants.tableHospitalClients)
-          .select()
-          .or(
-            'name.ilike.%$searchQuery%,'
-            'contact_person_phone.ilike.%$searchQuery%,'
-            'address.ilike.%$searchQuery%',
-          )
-          .order('name', ascending: true);
-    } else if (division != null && facilityType != null) {
-      data = await _client
-          .from(AppConstants.tableHospitalClients)
-          .select()
-          .eq('division', division.label)
-          .eq('facility_type', facilityType.label)
-          .order('name', ascending: true);
-    } else if (division != null) {
-      data = await _client
-          .from(AppConstants.tableHospitalClients)
-          .select()
-          .eq('division', division.label)
-          .order('name', ascending: true);
-    } else if (facilityType != null) {
-      data = await _client
-          .from(AppConstants.tableHospitalClients)
-          .select()
-          .eq('facility_type', facilityType.label)
-          .order('name', ascending: true);
-    } else {
-      data = await query;
+  PostgrestFilterBuilder<PostgrestList> _filtered(String columns, ClientQuery q) {
+    var b = _client.from(AppConstants.tableHospitalClients).select(columns);
+    // Commas and brackets would break the or() filter syntax.
+    final s = q.search.replaceAll(RegExp(r'[,()]'), ' ').trim();
+    if (s.isNotEmpty) {
+      b = b.or('name.ilike.%$s%,contact_person_phone.ilike.%$s%,address.ilike.%$s%');
     }
+    if (q.division != null) b = b.eq('division', q.division!.label);
+    if (q.facilityType != null) b = b.eq('facility_type', q.facilityType!.label);
+    return b;
+  }
 
-    return data.map((e) => HospitalClient.fromJson(e as Map<String, dynamic>)).toList();
+  static List<HospitalClient> _parse(Object? rows) => [
+        for (final e in rows as List) HospitalClient.fromJson(e as Map<String, dynamic>),
+      ];
+
+  /// Saved for offline use unless it is a search (one copy per keystroke).
+  Future<dynamic> _cached(ClientQuery q, String key, Future<Object?> Function() fetch) =>
+      q.search.isEmpty ? OfflineCache.get(key, fetch) : fetch();
+
+  /// One page of clients matching [q] and how many match in all.
+  Future<({List<HospitalClient> rows, int total})> getClientsPage(
+    ClientQuery q, {
+    required int from,
+    required int size,
+  }) async {
+    final data = await _cached(q, 'clients:${q.key}:$from:$size', () async {
+      final res = await _filtered('*', q)
+          .order(q.orderBy, ascending: q.ascending)
+          .order('id')
+          .range(from, from + size - 1)
+          .count(CountOption.exact);
+      return {'rows': res.data, 'total': res.count};
+    }) as Map;
+    return (rows: _parse(data['rows']), total: data['total'] as int);
+  }
+
+  /// id, name and created_at of every client matching [q]: enough to order
+  /// the list by machine counts before loading whole rows page by page.
+  Future<List<Map<String, dynamic>>> getClientIndex(ClientQuery q) async {
+    final data = await _cached(q, 'clients-index:${q.key}', () async {
+      final out = <Map<String, dynamic>>[];
+      for (var from = 0;; from += _pageLimit) {
+        final rows = await _filtered('id, name, created_at', q).order('id').range(from, from + _pageLimit - 1);
+        out.addAll(rows);
+        if (rows.length < _pageLimit) return out;
+      }
+    });
+    return (data as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Whole rows for [ids], in that order.
+  Future<List<HospitalClient>> getClientsByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final data = await OfflineCache.get(
+      'clients-ids:${_stableHash(ids.join())}',
+      () => _client.from(AppConstants.tableHospitalClients).select().inFilter('id', ids),
+    );
+    final byId = {for (final c in _parse(data)) c.id: c};
+    return [for (final id in ids) if (byId[id] != null) byId[id]!];
+  }
+
+  /// Every client matching [q] (the Excel export, pickers).
+  Future<List<HospitalClient>> getAllClients([ClientQuery q = const ClientQuery()]) async {
+    final out = <HospitalClient>[];
+    for (var from = 0;; from += _pageLimit) {
+      final page = await getClientsPage(q, from: from, size: _pageLimit);
+      out.addAll(page.rows);
+      if (page.rows.length < _pageLimit) return out;
+    }
+  }
+
+  /// FNV-1a: String.hashCode changes between runs, cache keys must not.
+  static String _stableHash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return h.toRadixString(16);
   }
 
   /// Fetch single client by ID
   Future<HospitalClient> getClientById(String id) async {
-    final data = await _client
+    final data = await OfflineCache.get('client:$id', () => _client
         .from(AppConstants.tableHospitalClients)
         .select()
         .eq('id', id)
-        .single();
-    return HospitalClient.fromJson(data);
+        .single(),);
+    return HospitalClient.fromJson(data as Map<String, dynamic>);
   }
 
   Future<HospitalClient> createClient(HospitalClient client) async {
@@ -129,19 +161,20 @@ class ClientsRepository {
   /// own submissions / everything for admins), lightly: enough for client
   /// filters, stats and the Excel export.
   Future<List<MachineRow>> getMachineRows() async {
-    const page = 1000; // PostgREST's default row limit
-    final out = <MachineRow>[];
-    for (var from = 0;; from += page) {
-      final rows = await _client
-          .from(AppConstants.viewInstalledMachines)
-          .select('hospital_id, machine_type, brand, model, serial_number, '
-              'installation_date, warranty_period')
-          .order('id')
-          .range(from, from + page - 1);
-      out.addAll((rows as List<dynamic>)
-          .map((r) => MachineRow.fromJson(r as Map<String, dynamic>)),);
-      if (rows.length < page) return out;
-    }
+    final data = await OfflineCache.get('machine-rows', () async {
+      final out = <Map<String, dynamic>>[];
+      for (var from = 0;; from += _pageLimit) {
+        final rows = await _client
+            .from(AppConstants.viewInstalledMachines)
+            .select('hospital_id, machine_type, brand, model, serial_number, '
+                'installation_date, warranty_period')
+            .order('id')
+            .range(from, from + _pageLimit - 1);
+        out.addAll(rows);
+        if (rows.length < _pageLimit) return out;
+      }
+    });
+    return [for (final r in data as List) MachineRow.fromJson(r as Map<String, dynamic>)];
   }
 
   /// Installed machines per client (total and with expired warranty).
@@ -205,4 +238,24 @@ class MachineRow {
         (installationDate.month + warrantyMonths - 1) % 12 + 1,
         installationDate.day,
       );
+}
+
+/// Search, filters and order for the client list.
+class ClientQuery {
+  const ClientQuery({
+    this.search = '',
+    this.division,
+    this.facilityType,
+    this.orderBy = 'name',
+    this.ascending = true,
+  });
+
+  final String search;
+  final DivisionType? division;
+  final FacilityType? facilityType;
+  final String orderBy;
+  final bool ascending;
+
+  /// Cache key of everything but the search.
+  String get key => '${division?.name}|${facilityType?.name}|$orderBy|$ascending';
 }

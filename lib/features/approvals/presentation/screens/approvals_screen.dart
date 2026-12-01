@@ -15,6 +15,7 @@ import '../../../notifications/presentation/notifications_cubit.dart';
 import '../../data/models/deletion_request.dart';
 import '../../data/repositories/approvals_repository.dart';
 import '../delete_or_request.dart';
+import '../../../../core/shell/sub_page.dart';
 
 /// Admins review data entry submissions here; super admins also decide
 /// deletion requests. Admins see the status of their own requests.
@@ -38,19 +39,19 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(refresh: false);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = true}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final results = await Future.wait([
-        _repo.fetchPendingClients(),
-        _repo.fetchPendingMachines(),
-        _repo.fetchDeletionRequests(),
+        _repo.fetchPendingClients(refresh: refresh),
+        _repo.fetchPendingMachines(refresh: refresh),
+        _repo.fetchDeletionRequests(refresh: refresh),
       ]);
       if (!mounted) return;
       setState(() {
@@ -157,6 +158,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const SubPageBackButton(),
         title: const Text('Approvals'),
         actions: [
           if (me.isSuperAdmin)

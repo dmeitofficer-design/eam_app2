@@ -25,6 +25,7 @@ import '../../../../core/theme/design_type.dart';
 import '../../../../shared/widgets/role_avatar.dart';
 import '../../../auth/data/models/user_profile.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/presentation/confirm_logout.dart';
 import '../bloc/dashboard_bloc.dart';
 import '../../data/models/dashboard_analytics.dart';
 import '../../../config/presentation/widgets/developer_footer.dart';
@@ -70,7 +71,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showProfilePopup(BuildContext context, UserProfile profile) {
-    final authBloc = context.read<AuthBloc>();
     final currentUser = Supabase.instance.client.auth.currentUser;
     final String userEmail = currentUser?.email ?? 'User Account';
 
@@ -232,7 +232,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       onTap: () {
                         Navigator.of(bottomSheetContext).pop();
-                        authBloc.add(AuthLogoutRequested());
+                        confirmLogout(context);
                       },
                     ),
                     const SizedBox(height: AppSpacing.sm),

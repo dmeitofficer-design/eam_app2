@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../auth/data/models/user_profile.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/error_formatter.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 /// User administration. Creating, banning and deleting accounts needs the
 /// service-role key, so those go through the `manage-users` Edge Function.
@@ -15,11 +16,11 @@ class UsersRepository {
 
   static const _function = 'manage-users';
 
-  Future<List<UserProfile>> fetchUsers() async {
-    final data = await _client
+  Future<List<UserProfile>> fetchUsers({bool refresh = true}) async {
+    final data = await OfflineCache.get('users', refresh: refresh, () => _client
         .from(AppConstants.tableProfiles)
         .select('id, full_name, email, role, is_banned, created_at')
-        .order('full_name', ascending: true);
+        .order('full_name', ascending: true),);
     return (data as List<dynamic>)
         .map((e) => UserProfile.fromJson(e as Map<String, dynamic>))
         .toList();

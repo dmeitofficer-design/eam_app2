@@ -2,6 +2,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_profile.dart';
+import '../../../../core/cache/offline_cache.dart';
 import '../../../../core/constants/app_constants.dart';
 
 class AuthRepository {
@@ -105,6 +106,7 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
+    await OfflineCache.clear(); // the next person on this device sees nothing saved
     await _client.auth.signOut();
   }
 
@@ -115,20 +117,24 @@ class AuthRepository {
       return null;
     }
 
-    // On a cold start Supabase restores the stored session immediately but
-    // refreshes an expired access token in the background. Wait for a fresh
-    // token here instead of treating the user as logged out.
-    if (session.isExpired) {
-      final response = await _client.auth.refreshSession();
-      session = response.session;
-      if (session == null) return null;
-    }
+    // Offline, the profile saved last time opens the app with saved data.
+    final data = await OfflineCache.get('profile:${session.user.id}', () async {
+      // On a cold start Supabase restores the stored session immediately but
+      // refreshes an expired access token in the background. Wait for a fresh
+      // token here instead of treating the user as logged out.
+      if (session!.isExpired) {
+        final response = await _client.auth.refreshSession();
+        session = response.session;
+        if (session == null) return null;
+      }
 
-    // Confirm the session still exists on the server (it may have been
-    // terminated from another device).
-    await validateSession();
+      // Confirm the session still exists on the server (it may have been
+      // terminated from another device).
+      await validateSession();
 
-    return _fetchProfile(session.user.id);
+      return _client.from(AppConstants.tableProfiles).select().eq('id', session!.user.id).single();
+    });
+    return data == null ? null : UserProfile.fromJson(data as Map<String, dynamic>);
   }
 
   /// Asks the auth server whether the current session is still valid.
@@ -160,6 +166,7 @@ class AuthRepository {
 
   /// Clears the session stored on this device only.
   Future<void> signOutLocally() async {
+    await OfflineCache.clear();
     try {
       await _client.auth.signOut(scope: SignOutScope.local);
     } catch (_) {

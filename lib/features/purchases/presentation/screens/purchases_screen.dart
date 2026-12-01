@@ -38,7 +38,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(refresh: false);
   }
 
   @override
@@ -48,9 +48,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   /// Keeps the current list on screen while refreshing.
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = true}) async {
     try {
-      final bills = await context.read<PurchasesRepository>().getBills();
+      final bills = await context.read<PurchasesRepository>().getBills(refresh: refresh);
       if (mounted) {
         setState(() {
           _bills = bills;

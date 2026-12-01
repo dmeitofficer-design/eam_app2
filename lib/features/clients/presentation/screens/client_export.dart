@@ -3,15 +3,17 @@
 // "Download list": hold the Add Client button → pick columns over a blurred
 // backdrop → save the visible clients as an .xlsx file.
 
-import 'dart:typed_data';
-import 'dart:ui';
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
+import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/hospital_client.dart';
 import '../../data/repositories/clients_repository.dart';
 
@@ -108,46 +110,43 @@ Set<ExportColumn> _lastColumns = {
   for (final c in ExportColumn.values) if (c.onByDefault) c,
 };
 
+/// The design's teal download button and XLS badge colors.
+const _teal = Color(0xFF4ADBB8);
+const _tealShadow = Color(0xFF7ED6BD);
+const _xlsGreen = Color(0xFF44BB60);
+const _xlsGrid = Color(0xFFD9F1DE);
+
+/// [count] clients match; [loadClients] fetches them all when downloading.
 /// [loadMachines] runs only if a machine column is picked.
 Future<void> showClientExportDialog(
   BuildContext context, {
-  required List<HospitalClient> clients,
+  required int count,
+  required Future<List<HospitalClient>> Function() loadClients,
   required Future<List<MachineRow>> Function() loadMachines,
   required String scopeLabel,
 }) {
   HapticFeedback.mediumImpact();
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close',
-    barrierColor: Colors.black.withValues(alpha: 0.25),
-    transitionDuration: const Duration(milliseconds: 250),
-    pageBuilder: (_, __, ___) => _ExportDialog(
-      clients: clients,
+  return showBlurModal<void>(
+    context,
+    builder: (_) => _ExportDialog(
+      count: count,
+      loadClients: loadClients,
       loadMachines: loadMachines,
       scopeLabel: scopeLabel,
     ),
-    transitionBuilder: (_, anim, __, child) {
-      final t = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10 * t.value, sigmaY: 10 * t.value),
-        child: FadeTransition(
-          opacity: t,
-          child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(t), child: child),
-        ),
-      );
-    },
   );
 }
 
 class _ExportDialog extends StatefulWidget {
   const _ExportDialog({
-    required this.clients,
+    required this.count,
+    required this.loadClients,
     required this.loadMachines,
     required this.scopeLabel,
   });
 
-  final List<HospitalClient> clients;
+  final int count;
+  final Future<List<HospitalClient>> Function() loadClients;
   final Future<List<MachineRow>> Function() loadMachines;
   final String scopeLabel;
 
@@ -164,6 +163,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     _lastColumns = {..._picked};
     final columns = ExportColumn.values.where(_picked.contains).toList();
     try {
+      final clients = await widget.loadClients();
       final machines = columns.any((c) => c.isMachine)
           ? await widget.loadMachines()
           : const <MachineRow>[];
@@ -171,7 +171,7 @@ class _ExportDialogState extends State<_ExportDialog> {
       for (final m in machines) {
         (byClient[m.hospitalId] ??= []).add(m);
       }
-      final bytes = buildXlsx(buildExportRows(widget.clients, byClient, columns));
+      final bytes = buildXlsx(buildExportRows(clients, byClient, columns));
       final path = await FilePicker.saveFile(
         dialogTitle: 'Save client list',
         fileName: 'clients_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.xlsx',
@@ -184,122 +184,265 @@ class _ExportDialogState extends State<_ExportDialog> {
         setState(() => _busy = false); // cancelled: keep the dialog open
         return;
       }
-      HapticFeedback.lightImpact();
+      unawaited(HapticFeedback.lightImpact());
       Navigator.pop(context);
-      AppFeedback.success(context, 'Saved ${widget.clients.length} clients to Excel.');
+      AppFeedback.success(context, 'Saved ${clients.length} clients to Excel.');
     } catch (e) {
       if (!mounted) return;
-      HapticFeedback.mediumImpact();
+      unawaited(HapticFeedback.mediumImpact());
       setState(() => _busy = false);
-      AppFeedback.error(context, 'Could not save the list: $e');
+      AppFeedback.error(context, 'Could not save the list: ${ErrorFormatter.format(e)}');
     }
+  }
+
+  void _toggle(ExportColumn c) {
+    if (_busy) return;
+    HapticFeedback.selectionClick();
+    setState(() => _picked.contains(c) ? _picked.remove(c) : _picked.add(c));
+  }
+
+  void _toggleGroup(List<ExportColumn> cols, bool on) {
+    if (_busy) return;
+    HapticFeedback.selectionClick();
+    setState(() => on ? _picked.addAll(cols) : _picked.removeAll(cols));
+  }
+
+  Widget _section(String title, List<ExportColumn> cols) {
+    final allOn = cols.every(_picked.contains);
+    final half = (cols.length + 1) ~/ 2;
+    Widget column(Iterable<ExportColumn> part) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final c in part)
+                _Check(label: c.label, checked: _picked.contains(c), onTap: () => _toggle(c)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DesignSectionTitle(
+          title,
+          trailing: _Check(
+            label: 'Select All',
+            bold: true,
+            checked: allOn,
+            onTap: () => _toggleGroup(cols, !allOn),
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Two columns, filled top to bottom like the design.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [column(cols.take(half)), const SizedBox(width: 8), column(cols.skip(half))],
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final allOn = _picked.length == ExportColumn.values.length;
+    final clientCols = ExportColumn.values.where((c) => !c.isMachine).toList();
+    final machineCols = ExportColumn.values.where((c) => c.isMachine).toList();
+    final canDownload = !_busy && _picked.isNotEmpty && widget.count > 0;
 
-    Widget group(String title, Iterable<ExportColumn> cols) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return DesignModalCard(
+      maxWidth: 460,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.xxs, AppSpacing.sm, 0, AppSpacing.xxs),
-              child: Text(
-                title.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: AppColors.textTertiary),
-              ),
-            ),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
+            Row(
               children: [
-                for (final c in cols)
-                  FilterChip(
-                    label: Text(c.label),
-                    selected: _picked.contains(c),
-                    onSelected: _busy
-                        ? null
-                        : (on) {
-                            HapticFeedback.selectionClick();
-                            setState(() => on ? _picked.add(c) : _picked.remove(c));
-                          },
+                const _XlsBadge(),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Download list', style: DesignType.oddlini(23, DesignInk.primary)),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${widget.count} clients · ${widget.scopeLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w300),
+                      ),
+                    ],
                   ),
+                ),
               ],
             ),
-          ],
-        );
-
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Material(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(28),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
+            const SizedBox(height: 20),
+            Flexible(
+              child: SingleChildScrollView(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.table_view_rounded, color: AppColors.accent),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: Text('Download list', style: theme.textTheme.titleLarge)),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => allOn
-                                  ? _picked.clear()
-                                  : _picked.addAll(ExportColumn.values),),
-                          child: Text(allOn ? 'None' : 'All'),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      '${widget.clients.length} clients · ${widget.scopeLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            group('Client', ExportColumn.values.where((c) => !c.isMachine)),
-                            group('Machines', ExportColumn.values.where((c) => c.isMachine)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    ElevatedButton.icon(
-                      onPressed: _busy || _picked.isEmpty || widget.clients.isEmpty ? null : _download,
-                      icon: _busy
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.download_rounded),
-                      label: Text(_picked.isEmpty ? 'Pick at least one column' : 'Download list (.xlsx)'),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 54),
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
+                    _section('Client', clientCols),
+                    const SizedBox(height: 22),
+                    _section('Machine', machineCols),
                   ],
                 ),
               ),
             ),
+            const SizedBox(height: 22),
+            DesignButton(
+              label: _picked.isEmpty ? 'Pick at least one column' : 'Download List',
+              icon: Icons.download_rounded,
+              color: _teal,
+              height: 56,
+              busy: _busy,
+              onPressed: canDownload ? _download : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Square checkbox and label, as drawn in the design.
+class _Check extends StatelessWidget {
+  const _Check({required this.label, required this.checked, required this.onTap, this.bold = false});
+  final String label;
+  final bool checked;
+  final VoidCallback onTap;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = DesignInk.primary;
+    return Semantics(
+      checked: checked,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                width: 17,
+                height: 17,
+                decoration: BoxDecoration(
+                  color: checked ? _teal : Colors.transparent,
+                  borderRadius: BorderRadius.circular(2.5),
+                  border: Border.all(color: checked ? _teal : ink, width: 1.1),
+                ),
+                child: AnimatedScale(
+                  scale: checked ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutBack,
+                  child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesignType.elms(15, ink, bold ? FontWeight.w500 : FontWeight.w300),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The design's spreadsheet badge: a white page with a folded corner on a
+/// teal shadow, "XLS" in green over a small grid.
+class _XlsBadge extends StatelessWidget {
+  const _XlsBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 50,
+      height: 58,
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 4,
+            top: 4,
+            right: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _tealShadow,
+                borderRadius: BorderRadius.only(
+                  topRight: Radius.circular(18),
+                  bottomLeft: Radius.circular(3),
+                  bottomRight: Radius.circular(4),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            right: 4,
+            bottom: 4,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: const Color(0xFF231F20), width: 0.6),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(3),
+                  topRight: Radius.circular(15),
+                  bottomLeft: Radius.circular(2),
+                  bottomRight: Radius.circular(2),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('XLS', style: DesignType.elms(12, _xlsGreen, FontWeight.w800).copyWith(height: 1)),
+                  const SizedBox(height: 4),
+                  for (var r = 0; r < 2; r++)
+                    Container(
+                      height: 5,
+                      margin: const EdgeInsets.only(top: 1),
+                      decoration: BoxDecoration(border: Border.all(color: _xlsGrid, width: 0.8)),
+                      child: Row(
+                        children: [
+                          const Spacer(),
+                          Container(width: 0.8, color: _xlsGrid),
+                          const Spacer(),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          // Folded corner.
+          Positioned(
+            right: 4,
+            top: 0,
+            child: Container(
+              width: 11,
+              height: 11,
+              decoration: const BoxDecoration(
+                color: _xlsGrid,
+                borderRadius: BorderRadius.only(topRight: Radius.circular(10), bottomLeft: Radius.circular(10)),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

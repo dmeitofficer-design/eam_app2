@@ -3,6 +3,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../machines/data/models/engineer.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 class EngineersRepository {
   EngineersRepository({SupabaseClient? client})
@@ -11,11 +12,11 @@ class EngineersRepository {
   final SupabaseClient _client;
 
   /// All engineers across all machines (for global directory view)
-  Future<List<Engineer>> getAllEngineers() async {
-    final data = await _client
+  Future<List<Engineer>> getAllEngineers({bool refresh = true}) async {
+    final data = await OfflineCache.get('engineers', refresh: refresh, () => _client
         .from(AppConstants.tableEngineers)
         .select()
-        .order('name', ascending: true);
+        .order('name', ascending: true),);
     return (data as List<dynamic>)
         .map((e) => Engineer.fromJson(e as Map<String, dynamic>))
         .toList();
