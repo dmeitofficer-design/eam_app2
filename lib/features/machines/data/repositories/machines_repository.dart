@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/installed_machine.dart';
 import '../models/machine_part.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 class MachinesRepository {
   MachinesRepository({SupabaseClient? client})
@@ -14,11 +15,11 @@ class MachinesRepository {
 
   /// Fetches machines with their engineers and parts (see the view).
   Future<List<InstalledMachine>> getMachinesByHospital(String hospitalId) async {
-    final data = await _client
+    final data = await OfflineCache.get('machines-of:$hospitalId', () => _client
         .from(AppConstants.viewInstalledMachines)
         .select()
         .eq('hospital_id', hospitalId)
-        .order('installation_date', ascending: false);
+        .order('installation_date', ascending: false),);
     return (data as List<dynamic>)
         .map((e) => InstalledMachine.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -26,12 +27,12 @@ class MachinesRepository {
 
   /// Fetches a single machine with its engineers and parts (see the view).
   Future<InstalledMachine> getMachineById(String machineId) async {
-    final data = await _client
+    final data = await OfflineCache.get('machine:$machineId', () => _client
         .from(AppConstants.viewInstalledMachines)
         .select()
         .eq('id', machineId)
-        .single();
-    return InstalledMachine.fromJson(data);
+        .single(),);
+    return InstalledMachine.fromJson(data as Map<String, dynamic>);
   }
 
   /// Manages the many-to-many relationship for engineers.

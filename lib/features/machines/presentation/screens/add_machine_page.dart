@@ -107,7 +107,7 @@ class _AddMachinePageState extends State<AddMachinePage> {
   @override
   void initState() {
     super.initState();
-    context.read<EngineersBloc>().add(EngineersFetchAll());
+    context.read<EngineersBloc>().add(const EngineersFetchAll());
     if (widget.existingMachine != null) {
       _machineType = widget.existingMachine!.machineType.label;
       _brand = widget.existingMachine!.brand;

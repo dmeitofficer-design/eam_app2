@@ -10,6 +10,7 @@ import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../data/trash_repository.dart';
+import '../../../core/shell/sub_page.dart';
 
 class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
@@ -111,6 +112,7 @@ class _TrashScreenState extends State<TrashScreen> {
     final fmt = DateFormat('d MMM yyyy, h:mm a');
     return Scaffold(
       appBar: AppBar(
+        leading: const SubPageBackButton(),
         title: const Text('Trash'),
         actions: [
           TextButton.icon(

@@ -22,6 +22,7 @@ import '../../../../shared/widgets/role_avatar.dart';
 import '../../../auth/data/models/user_profile.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../data/repositories/users_repository.dart';
+import '../../../../core/shell/sub_page.dart';
 
 // ── Look of the design ───────────────────────────────────────────────────────
 
@@ -80,20 +81,20 @@ class _UsersScreenState extends State<UsersScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(refresh: false));
   }
 
   void _closeCards() {
     if (_openId != null) setState(() => _openId = null);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = true}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final users = await _repo.fetchUsers();
+      final users = await _repo.fetchUsers(refresh: refresh);
       if (mounted) setState(() => _users = users);
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -300,8 +301,13 @@ class _Header extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 18, 10, 14),
-              child: Text('Manage Users', style: DesignType.oddlini(19, Colors.white)),
+              padding: const EdgeInsets.fromLTRB(0, 8, 10, 6),
+              child: Row(
+                children: [
+                  const SubPageBackButton(color: Colors.white),
+                  Expanded(child: Text('Manage Users', style: DesignType.oddlini(19, Colors.white))),
+                ],
+              ),
             ),
             DecoratedBox(
               decoration: BoxDecoration(

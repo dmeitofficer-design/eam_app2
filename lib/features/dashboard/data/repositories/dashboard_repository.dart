@@ -1,6 +1,7 @@
 // lib/features/dashboard/data/repositories/dashboard_repository.dart
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/cache/offline_cache.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../models/dashboard_analytics.dart';
 
@@ -22,18 +23,24 @@ class DashboardRepository {
   ];
 
   Future<DashboardAnalytics> getAnalytics() async {
-    final results = await Future.wait<Object>([
-      Future.value(_client.from('dashboard_analytics').select().single()),
-      _all(AppConstants.tableHospitalClients, 'id, name, district, division, facility_type, created_at, approval_status'),
-      _all(
-        AppConstants.viewInstalledMachines,
-        'id, hospital_id, brand, model, installation_date, warranty_period, created_at, approval_status',
+    final results = await Future.wait<dynamic>([
+      OfflineCache.get('dash-base', () => _client.from('dashboard_analytics').select().single()),
+      OfflineCache.get(
+        'dash-clients',
+        () => _all(AppConstants.tableHospitalClients, 'id, name, district, division, facility_type, created_at, approval_status'),
+      ),
+      OfflineCache.get(
+        'dash-machines',
+        () => _all(
+          AppConstants.viewInstalledMachines,
+          'id, hospital_id, brand, model, installation_date, warranty_period, created_at, approval_status',
+        ),
       ),
     ]);
     final base = DashboardAnalytics.fromJson(results[0] as Map<String, dynamic>);
     bool approved(Map<String, dynamic> r) => (r['approval_status'] as String? ?? 'approved') == 'approved';
-    final clients = (results[1] as List<Map<String, dynamic>>).where(approved).toList();
-    final machines = (results[2] as List<Map<String, dynamic>>).where(approved).toList();
+    final clients = (results[1] as List).cast<Map<String, dynamic>>().where(approved).toList();
+    final machines = (results[2] as List).cast<Map<String, dynamic>>().where(approved).toList();
 
     // Clients: per type, divisions, districts, newest two.
     final perType = <String, int>{};

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'core/cache/offline_cache.dart';
 import 'core/constants/app_constants.dart'; 
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart'; 
@@ -52,6 +53,7 @@ Future<void> main() async {
 
   // Initialize the theme state from local disk storage 
   await ThemeController.init(); //[cite: 6]
+  await OfflineCache.init();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -162,6 +164,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
               theme: AppTheme.light(), //[cite: 6]
               darkTheme: AppTheme.dark(), //[cite: 6]
               themeMode: themeMode, 
+              themeAnimationDuration: Duration.zero,
               routerConfig: _router, //[cite: 6]
             );
           },

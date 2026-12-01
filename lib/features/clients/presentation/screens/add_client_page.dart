@@ -46,7 +46,7 @@ class AddClientPage extends StatelessWidget {
         BlocProvider(
           create: (context) => EngineersBloc(
             repository: context.read<EngineersRepository>(),
-          )..add(EngineersFetchAll()),
+          )..add(const EngineersFetchAll()),
         ),
       ],
       child: _AddClientView(existingClient: existingClient),
@@ -461,7 +461,7 @@ class _AddClientViewState extends State<_AddClientView> {
       }
 
       if (mounted) {
-        context.read<ClientsBloc>().add(const ClientsFetchRequested());
+        context.read<ClientsBloc>().add(const ClientsFetchRequested(forceRefresh: true));
         final auth = context.read<AuthBloc>().state;
         final needsApproval = auth is AuthAuthenticated && auth.profile.needsApproval;
         AppFeedback.success(

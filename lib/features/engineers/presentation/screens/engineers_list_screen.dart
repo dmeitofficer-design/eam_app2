@@ -16,7 +16,7 @@ class _EngineersListScreenState extends State<EngineersListScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<EngineersBloc>().add(EngineersFetchAll());
+    context.read<EngineersBloc>().add(const EngineersFetchAll());
   }
 
   void _showAddEngineerDialog() {

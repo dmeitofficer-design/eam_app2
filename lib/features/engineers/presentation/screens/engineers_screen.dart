@@ -8,7 +8,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -23,6 +22,7 @@ import './engineer_form_sheet.dart';
 
 // Point to the comprehensive machines feature model path
 import '../../../machines/data/models/engineer.dart';
+import '../../../../core/shell/sub_page.dart';
 
 class EngineersScreen extends StatefulWidget {
   const EngineersScreen({super.key});
@@ -45,7 +45,7 @@ class _EngineersScreenState extends State<EngineersScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<EngineersBloc>().add(EngineersFetchAll());
+    context.read<EngineersBloc>().add(const EngineersFetchAll(cached: true));
   }
 
   @override
@@ -62,13 +62,7 @@ class _EngineersScreenState extends State<EngineersScreen> {
     );
   }
 
-  void _goBack() {
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else {
-      context.go('/dashboard');
-    }
-  }
+  void _goBack() => goBack(context);
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +163,7 @@ class _EngineersScreenState extends State<EngineersScreen> {
                     if (state is EngineersError) {
                       return _ErrorCard(
                         message: state.message,
-                        onRetry: () => context.read<EngineersBloc>().add(EngineersFetchAll()),
+                        onRetry: () => context.read<EngineersBloc>().add(const EngineersFetchAll()),
                       );
                     }
 
@@ -216,7 +210,7 @@ class _EngineersScreenState extends State<EngineersScreen> {
                       color: DesignInk.available,
                       backgroundColor: AppColors.surface1,
                       onRefresh: () async {
-                        context.read<EngineersBloc>().add(EngineersFetchAll());
+                        context.read<EngineersBloc>().add(const EngineersFetchAll());
                       },
                       child: isDesktop
                           ? GridView.builder(

@@ -111,7 +111,7 @@ class _FakeRepo extends PurchasesRepository {
         );
 
   @override
-  Future<List<PurchaseBill>> getBills() async => [PurchaseBill.fromJson(billJson())];
+  Future<List<PurchaseBill>> getBills({bool refresh = true}) async => [PurchaseBill.fromJson(billJson())];
 
   @override
   Future<PurchaseBill> getBill(String id) async =>

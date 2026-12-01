@@ -20,7 +20,13 @@ abstract class EngineersEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-class EngineersFetchAll extends EngineersEvent {}
+class EngineersFetchAll extends EngineersEvent {
+  /// Keep a list already loaded (switching tabs) instead of refetching.
+  const EngineersFetchAll({this.cached = false});
+  final bool cached;
+  @override
+  List<Object?> get props => [cached];
+}
 
 class EngineersFetchByMachine extends EngineersEvent {
   final String machineId;
@@ -177,6 +183,7 @@ class EngineersBloc extends Bloc<EngineersEvent, EngineersState> {
     EngineersFetchAll event,
     Emitter<EngineersState> emit,
   ) async {
+    if (event.cached && state is EngineersLoaded) return;
     emit(EngineersLoading());
     try {
       _currentList = await _repo.getAllEngineers();

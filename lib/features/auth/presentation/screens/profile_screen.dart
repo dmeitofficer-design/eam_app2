@@ -1,12 +1,22 @@
 // lib/features/auth/presentation/screens/profile_screen.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/shell/sub_page.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
+import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/role_avatar.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../bloc/auth_bloc.dart';
+import '../confirm_logout.dart';
 
 /// The signed-in user's own account. Users without a name are sent here
 /// first: the name is shown as the author of every change they make.
@@ -20,6 +30,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final _nameCtrl = TextEditingController();
   bool _saving = false;
+  String? _nameError;
 
   @override
   void initState() {
@@ -36,30 +47,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _saveName() async {
     final name = _nameCtrl.text.trim();
-    final messenger = ScaffoldMessenger.of(context);
     if (name.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Please enter your name.'),
-        behavior: SnackBarBehavior.floating,
-      ));
+      unawaited(HapticFeedback.mediumImpact());
+      setState(() => _nameError = 'Please enter your name.');
       return;
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _nameError = null;
+    });
     try {
       final profile = await context.read<AuthRepository>().updateFullName(name);
       if (!mounted) return;
       context.read<AuthBloc>().add(AuthProfileUpdated(profile));
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Name saved.'),
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-      ));
+      AppFeedback.success(context, 'Name saved.');
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(ErrorFormatter.format(e)),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ));
+      if (mounted) AppFeedback.error(context, ErrorFormatter.format(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -67,122 +70,196 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final authState = context.watch<AuthBloc>().state;
     if (authState is! AuthAuthenticated) return const SizedBox.shrink();
     final profile = authState.profile;
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    final isDesktop = MediaQuery.of(context).size.width >= AppConstants.tabletBreakpoint;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          if (!profile.hasName)
-            Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
-              ),
-              child: const Text(
-                'Please add your name to continue. It is shown next to the '
-                'data you add or change.',
-              ),
-            ),
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _nameCtrl,
-                    enabled: !_saving,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _saving ? null : _saveName(),
-                    decoration: const InputDecoration(labelText: 'Full name'),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: ElevatedButton(
-                      onPressed: _saving ? null : _saveName,
-                      child: _saving
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Save Name'),
+      backgroundColor: AppColors.surface0,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: isDesktop ? 720 : double.infinity),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+              children: [
+                DesignHeader(
+                  title: 'My Profile',
+                  subtitle: 'Your name is shown next to everything you add or change',
+                  // Without a name there is nowhere to go back to yet.
+                  onBack: profile.hasName ? () => goBack(context) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        RoleAvatar(role: profile.role, size: 58),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                profile.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesignType.elms(17, DesignInk.primary, FontWeight.w600),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                profile.email ?? '—',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesignType.elms(13, DesignInk.subtitle, FontWeight.w300),
+                              ),
+                              const SizedBox(height: 6),
+                              _RolePill(label: profile.role.label, color: RoleAvatar.ringColor(profile.role)),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const Divider(height: AppSpacing.xl),
-                  _InfoRow(label: 'Email', value: profile.email ?? '—', muted: muted),
-                  const SizedBox(height: AppSpacing.xs),
-                  _InfoRow(label: 'Role', value: profile.role.label, muted: muted),
+                ),
+                const SizedBox(height: 14),
+                if (!profile.hasName) ...[
+                  const _Notice(
+                    'Please add your name to continue. It is shown next to the data you add or change.',
+                  ),
+                  const SizedBox(height: 12),
                 ],
-              ),
-            ),
-          ),
-          if (profile.hasName) ...[
-            const SizedBox(height: AppSpacing.md),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.lock_reset_rounded),
-                    title: const Text('Change Password'),
-                    onTap: () => context.go('/change-password'),
+                DesignCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Name', style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w500)),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _nameCtrl,
+                        enabled: !_saving,
+                        style: designFieldText,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) {
+                          if (_nameError != null) setState(() => _nameError = null);
+                        },
+                        onSubmitted: (_) => _saving ? null : _saveName(),
+                        decoration: designInput('Full name', errorText: _nameError),
+                      ),
+                      const SizedBox(height: 14),
+                      DesignButton(
+                        label: 'Save name',
+                        icon: Icons.check_rounded,
+                        busy: _saving,
+                        height: 48,
+                        onPressed: _saveName,
+                      ),
+                    ],
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.gpp_good_rounded),
-                    title: const Text('Device Security'),
-                    onTap: () => context.go('/device-management'),
-                  ),
-                  if (profile.isAdmin)
-                    ListTile(
-                      leading: const Icon(Icons.manage_accounts_rounded),
-                      title: const Text('Manage Users'),
-                      onTap: () => context.go('/users'),
+                ),
+                if (profile.hasName) ...[
+                  const SizedBox(height: 12),
+                  DesignCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        _LinkRow(
+                          icon: Icons.lock_reset_rounded,
+                          label: 'Change Password',
+                          onTap: () => context.push('/change-password'),
+                        ),
+                        _LinkRow(
+                          icon: Icons.gpp_good_rounded,
+                          label: 'Device Security',
+                          onTap: () => context.push('/device-management'),
+                        ),
+                        if (profile.isAdmin)
+                          _LinkRow(
+                            icon: Icons.manage_accounts_rounded,
+                            label: 'Manage Users',
+                            onTap: () => context.push('/users'),
+                          ),
+                      ],
                     ),
+                  ),
                 ],
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            margin: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Icons.logout_rounded, color: AppColors.error),
-              title: const Text('Sign Out', style: TextStyle(color: AppColors.error)),
-              onTap: () => context.read<AuthBloc>().add(AuthLogoutRequested()),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: () => confirmLogout(context),
+                    icon: const Icon(Icons.logout_rounded, size: 20),
+                    label: Text('Log out', style: DesignType.elms(15, DesignLook.danger, FontWeight.w600)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: DesignLook.danger,
+                      shape: const StadiumBorder(),
+                      side: BorderSide(color: DesignLook.danger.withValues(alpha: 0.6), width: 1.2),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, required this.muted});
+class _RolePill extends StatelessWidget {
+  const _RolePill({required this.label, required this.color});
   final String label;
-  final String value;
-  final Color muted;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(width: 64, child: Text(label, style: TextStyle(color: muted))),
-        Expanded(child: Text(value)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: StadiumBorder(side: BorderSide(color: color, width: 1.2)),
+          color: color.withValues(alpha: 0.12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          child: Text(label, style: DesignType.elms(12, DesignInk.primary, FontWeight.w500)),
+        ),
+      );
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.badge_rounded, color: AppColors.warning),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: DesignType.elms(13.5, DesignInk.primary, FontWeight.w400))),
+          ],
+        ),
+      );
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        onTap: onTap,
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        leading: Icon(icon, color: DesignLook.blueDeep),
+        title: Text(label, style: DesignType.elms(15, DesignInk.primary, FontWeight.w400)),
+        trailing: Icon(Icons.chevron_right_rounded, color: DesignInk.subtitle),
+      );
 }

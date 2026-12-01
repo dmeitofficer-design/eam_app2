@@ -9,6 +9,7 @@ import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../data/notifications_repository.dart';
 import 'notifications_cubit.dart';
+import '../../../core/shell/sub_page.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -45,6 +46,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const SubPageBackButton(),
         title: const Text('Notifications'),
         actions: [
           BlocBuilder<NotificationsCubit, NotificationsState>(

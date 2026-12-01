@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../models/bill_draft.dart';
 import '../models/purchase_bill.dart';
+import '../../../../core/cache/offline_cache.dart';
 
 /// Purchase bills (migration 010). RLS limits every call to admins and
 /// accountants (014).
@@ -23,11 +24,11 @@ class PurchasesRepository {
 
   /// All bills with items and serials, newest first.
   // shortcut: loads everything (~70 bills, 1k serials) for local search; page it past a few thousand bills.
-  Future<List<PurchaseBill>> getBills() async {
-    final data = await _client
+  Future<List<PurchaseBill>> getBills({bool refresh = true}) async {
+    final data = await OfflineCache.get('bills', refresh: refresh, () => _client
         .from('purchase_bills')
         .select(_billSelect)
-        .order('bill_date', ascending: false);
+        .order('bill_date', ascending: false),);
     return (data as List)
         .map((e) => PurchaseBill.fromJson(e as Map<String, dynamic>))
         .toList();

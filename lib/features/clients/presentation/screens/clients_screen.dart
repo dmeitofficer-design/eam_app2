@@ -18,23 +18,6 @@ import '../bloc/clients_bloc.dart';
 import 'add_client_page.dart';
 import 'client_export.dart';
 
-/// Client list orders offered by the sort menu.
-enum ClientSort {
-  newest('Last added', Icons.schedule_rounded),
-  oldest('First added', Icons.history_rounded),
-  nameAsc('Name A–Z', Icons.sort_by_alpha_rounded),
-  nameDesc('Name Z–A', Icons.sort_by_alpha_rounded),
-  mostInstalls('Most installations', Icons.trending_up_rounded),
-  fewestInstalls('Fewest installations', Icons.trending_down_rounded),
-  warrantyExpired('Warranty expired', Icons.gpp_bad_rounded);
-
-  const ClientSort(this.label, this.icon);
-  final String label;
-  final IconData icon;
-
-  bool get needsCounts => this == mostInstalls || this == fewestInstalls || this == warrantyExpired;
-}
-
 class ClientsScreen extends StatefulWidget {
   const ClientsScreen({super.key});
   @override
@@ -44,131 +27,14 @@ class ClientsScreen extends StatefulWidget {
 class _ClientsScreenState extends State<ClientsScreen> {
   final _searchCtrl = TextEditingController();
 
-  /// Kept across tab switches for the rest of the session. The server
-  /// returns clients by name, so A–Z is the default.
-  static ClientSort _sort = ClientSort.nameAsc;
-  Map<String, ({int total, int expired})>? _machineCounts;
-  bool _loadingCounts = false;
-
-  Future<void> _setSort(ClientSort sort) async {
-    setState(() => _sort = sort);
-    if (sort.needsCounts && _machineCounts == null) await _loadCounts();
-  }
-
-  /// Every visible machine; feeds the counts, the machine filters and the
-  /// export. Loaded with the screen, reloaded on pull-to-refresh.
-  List<MachineRow>? _machines;
-  String? _typeFilter;
-  String? _modelFilter;
-
-  bool get _machineFilterActive => _typeFilter != null || _modelFilter != null;
-
-  Future<void> _loadCounts() async {
-    setState(() => _loadingCounts = true);
-    try {
-      final rows = await context.read<ClientsRepository>().getMachineRows();
-      if (mounted) {
-        setState(() {
-          _machines = rows;
-          _machineCounts = ClientsRepository.machineStats(rows);
-        });
-      }
-    } catch (e) {
-      if (mounted) _showErrorSnackBar('Could not load installation details.');
-    } finally {
-      if (mounted) setState(() => _loadingCounts = false);
-    }
-  }
-
-  Future<List<MachineRow>> _ensureMachines() async {
-    if (_machines == null) await _loadCounts();
-    final rows = _machines;
-    if (rows == null) throw Exception('Machines could not be loaded.');
-    return rows;
-  }
-
-  List<String> _distinct(Iterable<String> xs) =>
-      (xs.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList())
-        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
-  List<String> get _typeOptions =>
-      _distinct((_machines ?? const []).map((m) => m.machineType));
-
-  List<String> get _modelOptions => _distinct((_machines ?? const [])
-      .where((m) => _typeFilter == null || m.machineType == _typeFilter)
-      .map((m) => m.brandModel),);
-
-  /// Machine filters applied, then the chosen order.
-  List<HospitalClient> _visible(List<HospitalClient> clients) {
-    if (!_machineFilterActive) return _sorted(clients);
-    final ids = {
-      for (final m in _machines ?? const <MachineRow>[])
-        if ((_typeFilter == null || m.machineType == _typeFilter) &&
-            (_modelFilter == null || m.brandModel == _modelFilter))
-          m.hospitalId,
-    };
-    return _sorted(clients.where((c) => ids.contains(c.id)).toList());
-  }
-
-  void _clearMachineFilters() => setState(() {
-        _typeFilter = null;
-        _modelFilter = null;
-      });
-
-  void _openExport() {
-    final bloc = context.read<ClientsBloc>().state;
-    showClientExportDialog(
-      context,
-      clients: _visible(bloc.clients),
-      loadMachines: _ensureMachines,
-      scopeLabel: bloc.hasActiveFilters || _machineFilterActive
-          ? 'current filters'
-          : 'all clients',
-    );
-  }
-
-  List<HospitalClient> _sorted(List<HospitalClient> clients) {
-    final counts = _machineCounts ?? const <String, ({int total, int expired})>{};
-    int byName(HospitalClient a, HospitalClient b) =>
-        a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    int installs(HospitalClient c) => counts[c.id]?.total ?? 0;
-    int expired(HospitalClient c) => counts[c.id]?.expired ?? 0;
-
-    final list = [...clients];
-    switch (_sort) {
-      case ClientSort.newest:
-        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      case ClientSort.oldest:
-        list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
-      case ClientSort.nameAsc:
-        list.sort(byName);
-      case ClientSort.nameDesc:
-        list.sort((a, b) => byName(b, a));
-      case ClientSort.mostInstalls:
-        list.sort((a, b) {
-          final d = installs(b).compareTo(installs(a));
-          return d != 0 ? d : byName(a, b);
-        });
-      case ClientSort.fewestInstalls:
-        list.sort((a, b) {
-          final d = installs(a).compareTo(installs(b));
-          return d != 0 ? d : byName(a, b);
-        });
-      case ClientSort.warrantyExpired:
-        // Most machines out of warranty first.
-        list.sort((a, b) {
-          final d = expired(b).compareTo(expired(a));
-          return d != 0 ? d : byName(a, b);
-        });
-    }
-    return list;
-  }
+  ClientsBloc get _bloc => context.read<ClientsBloc>();
 
   @override
   void initState() {
     super.initState();
-    _fetchClients(force: false);
-    _loadCounts();
+    // Keeps the list from last time; only the first visit loads.
+    _bloc.add(const ClientsFetchRequested());
+    _searchCtrl.text = _bloc.state.searchQuery;
   }
 
   @override
@@ -177,8 +43,36 @@ class _ClientsScreenState extends State<ClientsScreen> {
     super.dispose();
   }
 
-  void _fetchClients({bool force = false}) {
-    context.read<ClientsBloc>().add(ClientsFetchRequested(forceRefresh: force));
+  void _fetchClients({bool force = false}) => _bloc.add(ClientsFetchRequested(forceRefresh: force));
+
+  Future<void> _refresh() async {
+    _fetchClients(force: true);
+    await _bloc.stream.firstWhere((s) => !s.isLoading);
+  }
+
+  void _clearAll() {
+    _searchCtrl.clear();
+    _bloc.add(ClientsFilterCleared());
+  }
+
+  List<String> _distinct(Iterable<String> xs) =>
+      (xs.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList())
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  List<String> _modelOptions(ClientsState s, String? type) => _distinct((s.machines ?? const [])
+      .where((m) => type == null || m.machineType == type)
+      .map((m) => m.brandModel),);
+
+  void _openExport() {
+    final s = _bloc.state;
+    final repo = context.read<ClientsRepository>();
+    showClientExportDialog(
+      context,
+      count: s.total,
+      loadClients: _bloc.loadAllMatching,
+      loadMachines: () async => s.machines ?? await repo.getMachineRows(),
+      scopeLabel: s.hasActiveFilters ? 'current filters' : 'all clients',
+    );
   }
 
   void _openAddClient() {
@@ -186,7 +80,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
       MaterialPageRoute(
         builder: (_) => MultiBlocProvider(
           providers: [
-            BlocProvider.value(value: context.read<ClientsBloc>()),
+            BlocProvider.value(value: _bloc),
             BlocProvider(
               create: (_) => ConfigBloc(
                 repository: context.read<ConfigRepository>(),
@@ -228,6 +122,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     // Data entry operators can add too; their clients wait for approval.
     final canAdd =
         authState is AuthAuthenticated && authState.profile.canSubmit;
+    final hPad = isDesktop ? AppSpacing.xl : AppSpacing.md;
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
@@ -237,12 +132,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
           children: [
             // ── Header + Search + Filters ──────────────────
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                isDesktop ? AppSpacing.xl : AppSpacing.md,
-                isDesktop ? AppSpacing.xl : AppSpacing.md,
-                isDesktop ? AppSpacing.xl : AppSpacing.md,
-                0,
-              ),
+              padding: EdgeInsets.fromLTRB(hPad, hPad, hPad, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -250,32 +140,32 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('Clients', style: theme.textTheme.headlineLarge),
-                                const SizedBox(width: AppSpacing.xxs),
-                                _SortButton(
-                                  current: _sort,
-                                  loading: _loadingCounts,
-                                  onSelected: _setSort,
-                                ),
-                              ],
-                            ),
-                            BlocBuilder<ClientsBloc, ClientsState>(
-                              buildWhen: (p, c) =>
-                                  p.clients.length != c.clients.length,
-                              builder: (context, state) => Text(
-                                '${_visible(state.clients).length} facilities · ${_sort.label}',
+                        child: BlocBuilder<ClientsBloc, ClientsState>(
+                          buildWhen: (p, c) =>
+                              p.total != c.total || p.sort != c.sort || p.isLoading != c.isLoading,
+                          builder: (context, state) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('Clients', style: theme.textTheme.headlineLarge),
+                                  const SizedBox(width: AppSpacing.xxs),
+                                  _SortButton(
+                                    current: state.sort,
+                                    loading: state.isLoading && state.sort.needsCounts,
+                                    onSelected: (s) => _bloc.add(ClientsSortChanged(s)),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${state.total} facilities · ${state.sort.label}',
                                 style: theme.textTheme.bodyMedium,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -283,16 +173,16 @@ class _ClientsScreenState extends State<ClientsScreen> {
                         Tooltip(
                           message: 'Hold to download the list as Excel',
                           child: ElevatedButton.icon(
-                          onPressed: _openAddClient,
-                          onLongPress: _openExport,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Add Client'),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                            shape: const StadiumBorder(),
+                            onPressed: _openAddClient,
+                            onLongPress: _openExport,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add Client'),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                              shape: const StadiumBorder(),
+                            ),
                           ),
-                        ),
                         ),
                     ],
                   ),
@@ -301,9 +191,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   // Search bar
                   TextField(
                     controller: _searchCtrl,
-                    onChanged: (q) => context.read<ClientsBloc>().add(
-                      ClientsSearchChanged(q),
-                    ),
+                    onChanged: (q) => _bloc.add(ClientsSearchChanged(q)),
                     decoration: InputDecoration(
                       hintText: 'Search by name, phone, location…',
                       prefixIcon: Icon(
@@ -322,9 +210,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             color: AppColors.textTertiary,
                             onPressed: () {
                               _searchCtrl.clear();
-                              context
-                                  .read<ClientsBloc>()
-                                  .add(const ClientsSearchChanged(''));
+                              _bloc.add(const ClientsSearchChanged(''));
                             },
                           );
                         },
@@ -334,46 +220,62 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   const SizedBox(height: AppSpacing.sm),
 
                   // Filter chips
-                  _FilterRow(
-                    machineFilterActive: _machineFilterActive,
-                    onClearMachineFilters: _clearMachineFilters,
-                    machineChips: [
-                      _DropdownChip<String>(
-                        label: _typeFilter ?? 'Machine Type',
-                        isActive: _typeFilter != null,
-                        items: _typeOptions,
-                        itemLabel: (t) => t,
-                        onSelected: (t) => setState(() {
-                          _typeFilter = t;
+                  BlocBuilder<ClientsBloc, ClientsState>(
+                    buildWhen: (p, c) =>
+                        p.machines != c.machines ||
+                        p.machineTypeFilter != c.machineTypeFilter ||
+                        p.modelFilter != c.modelFilter,
+                    builder: (context, s) => _FilterRow(
+                      onClearAll: _clearAll,
+                      machineChips: [
+                        _DropdownChip<String>(
+                          label: s.machineTypeFilter ?? 'Machine Type',
+                          isActive: s.machineTypeFilter != null,
+                          items: _distinct((s.machines ?? const []).map((m) => m.machineType)),
+                          itemLabel: (t) => t,
                           // Keep the model only if it is of this type.
-                          if (!_modelOptions.contains(_modelFilter)) _modelFilter = null;
-                        }),
-                        onCleared: () => setState(() => _typeFilter = null),
-                      ),
-                      _DropdownChip<String>(
-                        label: _modelFilter ?? 'Model',
-                        isActive: _modelFilter != null,
-                        items: _modelOptions,
-                        itemLabel: (m) => m,
-                        onSelected: (m) => setState(() => _modelFilter = m),
-                        onCleared: () => setState(() => _modelFilter = null),
-                      ),
-                    ],
+                          onSelected: (t) => _bloc.add(ClientsMachineFilterChanged(
+                            machineType: t,
+                            model: _modelOptions(s, t).contains(s.modelFilter) ? s.modelFilter : null,
+                          ),),
+                          onCleared: () => _bloc.add(ClientsMachineFilterChanged(model: s.modelFilter)),
+                        ),
+                        _DropdownChip<String>(
+                          label: s.modelFilter ?? 'Model',
+                          isActive: s.modelFilter != null,
+                          items: _modelOptions(s, s.machineTypeFilter),
+                          itemLabel: (m) => m,
+                          onSelected: (m) => _bloc.add(
+                            ClientsMachineFilterChanged(machineType: s.machineTypeFilter, model: m),
+                          ),
+                          onCleared: () =>
+                              _bloc.add(ClientsMachineFilterChanged(machineType: s.machineTypeFilter)),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Divider(height: 1),
+            BlocBuilder<ClientsBloc, ClientsState>(
+              buildWhen: (p, c) => p.isLoading != c.isLoading,
+              // A thin bar while new results load over the old list.
+              builder: (context, state) => SizedBox(
+                height: 2,
+                child: state.isLoading && state.clients.isNotEmpty
+                    ? const LinearProgressIndicator(minHeight: 2)
+                    : const Divider(height: 1),
+              ),
+            ),
 
             // ── List ──────────────────────────────────────
             Expanded(
               child: BlocConsumer<ClientsBloc, ClientsState>(
+                listenWhen: (p, c) => c.error != null && p.error != c.error,
                 listener: (context, state) {
-                  // Show SnackBar when an error occurs while keeping existing list data
-                  if (state.error != null && state.clients.isNotEmpty) {
-                    _showErrorSnackBar(state.error!);
-                  }
+                  // Errors over a list already shown go to a SnackBar.
+                  if (state.clients.isNotEmpty) _showErrorSnackBar(state.error!);
                 },
                 builder: (context, state) {
                   if (state.isLoading && state.clients.isEmpty) {
@@ -388,20 +290,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     );
                   }
 
-                  Future<void> handleRefresh() async {
-                    final bloc = context.read<ClientsBloc>();
-                    bloc.add(const ClientsFetchRequested(forceRefresh: true));
-                    _loadCounts();
-                    await bloc.stream.firstWhere((s) => !s.isLoading);
-                  }
-
-                  final sorted = _visible(state.clients);
-                  final filtered = state.hasActiveFilters || _machineFilterActive;
-                  if (sorted.isEmpty) {
+                  final clients = state.clients;
+                  final filtered = state.hasActiveFilters;
+                  if (clients.isEmpty) {
                     return RefreshIndicator(
                       color: AppColors.accent,
                       backgroundColor: AppColors.surface1,
-                      onRefresh: handleRefresh,
+                      onRefresh: _refresh,
                       child: CustomScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
@@ -424,13 +319,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                   const SizedBox(height: AppSpacing.md),
                                   if (filtered)
                                     TextButton(
-                                      onPressed: () {
-                                        _searchCtrl.clear();
-                                        _clearMachineFilters();
-                                        context
-                                            .read<ClientsBloc>()
-                                            .add(ClientsFilterCleared());
-                                      },
+                                      onPressed: _clearAll,
                                       child: const Text('Clear filters'),
                                     )
                                   else if (canAdd)
@@ -451,29 +340,41 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     );
                   }
 
+                  final showStat = state.sort.needsCounts;
                   return RefreshIndicator(
                     color: AppColors.accent,
                     backgroundColor: AppColors.surface1,
-                    onRefresh: handleRefresh,
-                    child: ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        isDesktop ? AppSpacing.xl : AppSpacing.md,
-                        AppSpacing.md,
-                        isDesktop ? AppSpacing.xl : AppSpacing.md,
-                        AppSpacing.md,
-                      ),
-                      itemCount: sorted.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: AppSpacing.sm),
-                      itemBuilder: (_, i) => _ClientCard(
-                        client: sorted[i],
-                        stat: !_sort.needsCounts
-                            ? null
-                            : _sort == ClientSort.warrantyExpired
-                                ? (count: _machineCounts?[sorted[i].id]?.expired ?? 0, expired: true)
-                                : (count: _machineCounts?[sorted[i].id]?.total ?? 0, expired: false),
-                        onTap: () => context.push('/clients/${sorted[i].id}'),
+                    onRefresh: _refresh,
+                    // Ask for the next page about a screen before the end.
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.metrics.axis == Axis.vertical &&
+                            n.metrics.extentAfter < 600 &&
+                            state.hasMore &&
+                            !state.isLoadingMore) {
+                          _bloc.add(const ClientsLoadMore());
+                        }
+                        return false;
+                      },
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.md),
+                        itemCount: clients.length + (state.hasMore ? 1 : 0),
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (_, i) {
+                          if (i == clients.length) return const _LoadingMoreRow();
+                          final c = clients[i];
+                          return _ClientCard(
+                            client: c,
+                            stat: !showStat
+                                ? null
+                                : state.sort == ClientSort.warrantyExpired
+                                    ? (count: state.stats[c.id]?.expired ?? 0, expired: true)
+                                    : (count: state.stats[c.id]?.total ?? 0, expired: false),
+                            onTap: () => context.push('/clients/${c.id}'),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -487,26 +388,35 @@ class _ClientsScreenState extends State<ClientsScreen> {
   }
 }
 
+/// Spinner at the end of the list while the next page loads.
+class _LoadingMoreRow extends StatelessWidget {
+  const _LoadingMoreRow();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+        child: Center(
+          child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      );
+}
+
 // ── Filter row ───────────────────────────────────────────────
 
 class _FilterRow extends StatelessWidget {
-  const _FilterRow({
-    required this.machineChips,
-    required this.machineFilterActive,
-    required this.onClearMachineFilters,
-  });
+  const _FilterRow({required this.machineChips, required this.onClearAll});
 
-  /// Machine type / model chips; those filters live in the screen.
+  /// Machine type / model chips.
   final List<Widget> machineChips;
-  final bool machineFilterActive;
-  final VoidCallback onClearMachineFilters;
+  final VoidCallback onClearAll;
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ClientsBloc, ClientsState>(
       buildWhen: (p, c) =>
           p.divisionFilter != c.divisionFilter ||
-          p.facilityTypeFilter != c.facilityTypeFilter,
+          p.facilityTypeFilter != c.facilityTypeFilter ||
+          p.hasActiveFilters != c.hasActiveFilters,
       builder: (context, state) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -540,15 +450,10 @@ class _FilterRow extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               chip,
             ],
-            if (state.hasActiveFilters || machineFilterActive) ...[
+            if (state.hasActiveFilters) ...[
               const SizedBox(width: AppSpacing.xs),
               TextButton.icon(
-                onPressed: () {
-                  onClearMachineFilters();
-                  if (state.hasActiveFilters) {
-                    context.read<ClientsBloc>().add(ClientsFilterCleared());
-                  }
-                },
+                onPressed: onClearAll,
                 icon: const Icon(Icons.close_rounded, size: 14),
                 label: const Text('Clear all'),
                 style: TextButton.styleFrom(

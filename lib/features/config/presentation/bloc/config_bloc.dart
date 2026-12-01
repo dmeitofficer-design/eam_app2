@@ -148,7 +148,8 @@ class ConfigBloc extends Bloc<ConfigEvent, ConfigState> {
   ) async {
     emit(state.copyWith(isLoading: true));
     try {
-      emit(state.copyWith(items: await _repo.getAll(), isLoading: false));
+      // Pages that open often share the copy already loaded.
+      emit(state.copyWith(items: await _repo.getAll(refresh: false), isLoading: false));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
