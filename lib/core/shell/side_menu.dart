@@ -113,7 +113,7 @@ class _SideMenu extends StatelessWidget {
       if (me.isAdmin) _Entry(Icons.manage_accounts_rounded, 'Users', () => go('/users')),
       if (me.isAdmin) _Entry(Icons.precision_manufacturing_rounded, 'Machine Library', openLibrary),
       _Entry(Icons.notifications_rounded, 'Notifications', () => go('/notifications'), badge: unread),
-      if (me.isSuperAdmin) _Entry(Icons.delete_outline_rounded, 'Trash', () => go('/trash')),
+      if (me.canSeeTrash) _Entry(Icons.delete_outline_rounded, 'Trash', () => go('/trash')),
     ];
     final account = [
       _Entry(Icons.person_rounded, 'My Profile', () => go('/profile'), subtitle: 'Name and account details'),

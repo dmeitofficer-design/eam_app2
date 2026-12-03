@@ -43,6 +43,7 @@ class ApprovalBanner extends StatefulWidget {
     required this.canReview,
     required this.review,
     required this.onReviewed,
+    this.rejectMessage = 'The submitter will see your reason.',
   });
 
   final ApprovalStatus status;
@@ -55,6 +56,8 @@ class ApprovalBanner extends StatefulWidget {
 
   /// Called after a successful review, e.g. to reload the screen.
   final VoidCallback onReviewed;
+
+  final String rejectMessage;
 
   @override
   State<ApprovalBanner> createState() => _ApprovalBannerState();
@@ -69,7 +72,7 @@ class _ApprovalBannerState extends State<ApprovalBanner> {
       reason = await askForText(
         context,
         title: 'Reject submission',
-        message: 'The submitter will see your reason.',
+        message: widget.rejectMessage,
         hint: 'Reason (optional)',
         confirmLabel: 'Reject',
         destructive: true,

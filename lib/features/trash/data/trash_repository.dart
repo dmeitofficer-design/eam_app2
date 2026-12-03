@@ -1,6 +1,7 @@
 // lib/features/trash/data/trash_repository.dart
 //
-// Deleted records kept for a few days (migration 017). Super admins only.
+// Deleted records kept for a few days (migration 017). Super admins see all;
+// managers and admins see and restore delivery challans only (020).
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -57,6 +58,7 @@ class TrashBatch {
         'engineers' => 'Engineer',
         'machine_config' => 'Config option',
         'purchase_bills' => 'Purchase bill',
+        'delivery_challans' => 'Delivery challan',
         _ => 'Record',
       };
 }

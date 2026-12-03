@@ -1,14 +1,17 @@
 // lib/features/trash/presentation/trash_screen.dart
 //
 // Super admins: everything deleted in the last few days. Restore it, or
-// delete it for good. The database purges it after the retention period.
+// delete it for good. Managers / admins: deleted challans, restore only.
+// The database purges it after the retention period.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../auth/presentation/bloc/auth_bloc.dart';
 import '../data/trash_repository.dart';
 import '../../../core/shell/sub_page.dart';
 
@@ -110,11 +113,14 @@ class _TrashScreenState extends State<TrashScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fmt = DateFormat('d MMM yyyy, h:mm a');
+    final auth = context.watch<AuthBloc>().state;
+    final superAdmin = auth is AuthAuthenticated && auth.profile.isSuperAdmin;
     return Scaffold(
       appBar: AppBar(
         leading: const SubPageBackButton(),
         title: const Text('Trash'),
         actions: [
+          if (superAdmin)
           TextButton.icon(
             onPressed: _loading ? null : _pickDays,
             icon: const Icon(Icons.timer_outlined, size: 18),
@@ -180,6 +186,7 @@ class _TrashScreenState extends State<TrashScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
+                                  if (superAdmin)
                                   TextButton(
                                     onPressed: busy ? null : () => _act(b, restore: false),
                                     style: TextButton.styleFrom(foregroundColor: AppColors.error),
