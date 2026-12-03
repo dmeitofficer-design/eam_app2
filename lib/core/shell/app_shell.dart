@@ -59,6 +59,7 @@ class AppShell extends StatelessWidget {
     final authState = context.watch<AuthBloc>().state;
     final isAdmin = authState is AuthAuthenticated && authState.profile.isAdmin;
     final canPurchases = authState is AuthAuthenticated && authState.profile.canManagePurchases;
+    final canPortal = authState is AuthAuthenticated && authState.profile.canUsePortal;
     final awaitingReview =
         context.select<NotificationsCubit, int>((c) => c.state.awaitingReview);
     // Engineers, Approvals and Users live in the Menu (always last).
@@ -70,6 +71,13 @@ class AppShell extends StatelessWidget {
           svg: 'nav_purchases',
           label: 'Purchases',
           path: '/purchases',
+        ),
+      if (canPortal)
+        const _NavDest(
+          icon: Icons.local_shipping_rounded,
+          svg: 'nav_challans',
+          label: 'Challans',
+          path: '/challans',
         ),
       _NavDest(
         icon: Icons.menu_rounded,

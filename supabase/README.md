@@ -8,6 +8,9 @@ run again.
 | Role (`app_role`) | In the app   | Can do |
 | ----------------- | ------------ | ------ |
 | `user`            | Viewer       | View clients, machines' basic info and warranty |
+| `store_keeper`    | Store Keeper | Viewer access + Delivery Challan portal. Challans they create, edit or delete wait for a manager / admin |
+| `accountant`      | Accountant   | Viewer access + purchase bills + Delivery Challan portal (challan changes wait for approval) |
+| `manager`         | Manager      | Viewer access + purchases + Delivery Challan portal: creates, edits, approves, voids and deletes challans (admins are notified); restores challans from the Trash |
 | `data_entry`      | Data Entry   | Viewer access + add clients, and machines to existing clients. Submissions stay hidden from others until an admin approves them |
 | `admin`           | Admin        | Everything except deleting; approves submissions; full machine details; create Viewer / Data Entry users. Deleting sends a request to a super admin |
 | `super_admin`     | Super Admin  | Everything, including deleting data, approving deletion requests, creating admins, banning and deleting users |
@@ -141,3 +144,26 @@ Run `017_trash.sql` (after 016). It adds:
 
 Storage files (machine invoice PDFs) are not deleted with their machine,
 then or now.
+
+## Phase 7: Delivery Challan portal
+
+Run `019_portal_role_values.sql` on its own, then `020_delivery_challans.sql`, `021_challan_fixes.sql`
+and `022_challan_restore_rejected_edit.sql`
+(a new enum value can't be used in the run that adds it). Then redeploy the
+`manage-users` Edge Function so admins can create managers and store keepers.
+
+- Portal rights are separate from the client manager's role levels: store
+  keeper, accountant and manager stay viewers there (no engineers, no machine
+  config). Operators (`data_entry`) and viewers never see the portal.
+- `delivery_challans` / `delivery_challan_items` are read-only to the app;
+  every write is an RPC (`save_challan`, `review_challan`, `void_challan`,
+  `delete_challan`, `review_challan_delete`) that applies the approval rules.
+- Challan numbers: `CN0001`, `CN0002`… from `challan_no_seq`, unique, never
+  changed. Old challans imported from the SQL editor keep the number they
+  bring, e.g. `O3415`.
+- Rejecting an edit of an approved challan brings the approved version back.
+- A customer typed in that isn't a client yet is added as a pending client.
+- Deleted challans go to the Trash; managers and admins can restore them,
+  only super admins delete them for good.
+- Tests: `supabase test db --linked` runs `tests/020_delivery_challans_test.sql`.
+

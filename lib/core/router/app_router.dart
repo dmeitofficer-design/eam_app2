@@ -28,6 +28,9 @@ import '../../features/engineers/presentation/screens/engineers_screen.dart';
 import '../../features/purchases/data/models/purchase_bill.dart';
 import '../../features/purchases/presentation/screens/purchases_screen.dart';
 import '../../features/purchases/presentation/screens/purchase_bill_screen.dart';
+import '../../features/challans/data/models/delivery_challan.dart';
+import '../../features/challans/presentation/screens/challans_screen.dart';
+import '../../features/challans/presentation/screens/challan_detail_screen.dart';
 import '../shell/app_shell.dart';
 import '../shell/sub_page.dart';
 
@@ -71,7 +74,8 @@ GoRouter buildRouter(AuthBloc authBloc) {
         final adminOnly = location.startsWith('/users') ||
             location.startsWith('/approvals');
         if (adminOnly && !auth.profile.isAdmin) return '/dashboard';
-        if (location.startsWith('/trash') && !auth.profile.isSuperAdmin) return '/dashboard';
+        if (location.startsWith('/trash') && !auth.profile.canSeeTrash) return '/dashboard';
+        if (location.startsWith('/challans') && !auth.profile.canUsePortal) return '/dashboard';
         if (location.startsWith('/engineers') && !auth.profile.canSeeEngineers) {
           return '/dashboard';
         }
@@ -199,6 +203,24 @@ GoRouter buildRouter(AuthBloc authBloc) {
                 builder: (context, state) => PurchaseBillScreen(
                   billId: state.pathParameters['billId']!,
                   initial: state.extra is PurchaseBill ? state.extra as PurchaseBill : null,
+                ),
+              ),
+            ],
+          ),
+
+          GoRoute(
+            path: '/challans',
+            pageBuilder: (context, state) => _noTransition(
+              const ChallansScreen(),
+              state.pageKey,
+            ),
+            routes: [
+              GoRoute(
+                path: ':challanId',
+                parentNavigatorKey: _rootNavigatorKey,
+                builder: (context, state) => ChallanDetailScreen(
+                  challanId: state.pathParameters['challanId']!,
+                  initial: state.extra is DeliveryChallan ? state.extra as DeliveryChallan : null,
                 ),
               ),
             ],

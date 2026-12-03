@@ -1079,7 +1079,11 @@ String _accessDescription(AppRole? role) => switch (role) {
       AppRole.dataEntry => 'Operator - can add clients and machines, which wait for an admin\'s '
           'approval. Cannot edit approved data, delete, or see technical details.',
       AppRole.accountant => 'Accountant - can see clients, basic machine info and warranty, and '
-          'add and edit purchase bills. Cannot change clients or machines.',
+          'add and edit purchase bills. Delivery challans they create or change wait for approval.',
+      AppRole.manager => 'Manager - can see clients and purchases, and create, edit, approve and delete '
+          'delivery challans. Admins are notified of their changes.',
+      AppRole.storeKeeper => 'Store keeper - can see clients. Delivery challans they create or change '
+          "wait for a manager's or admin's approval.",
       _ => 'Viewer - can see clients, basic machine info and warranty. Cannot add, edit or delete anything.',
     };
 

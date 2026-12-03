@@ -1,10 +1,13 @@
 import 'package:equatable/equatable.dart';
 
-/// Ordered lowest → highest access. Accountant is a viewer plus purchases,
-/// so it sits below data entry (it can't submit clients or machines).
+/// Ordered lowest → highest access in the client manager. Store keeper,
+/// accountant and manager are viewers there; their Delivery Challan portal
+/// rights come from the portal getters below, never from this order.
 enum AppRole {
   viewer('user', 'Viewer'),
+  storeKeeper('store_keeper', 'Store Keeper'),
   accountant('accountant', 'Accountant'),
+  manager('manager', 'Manager'),
   dataEntry('data_entry', 'Data Entry'),
   admin('admin', 'Admin'),
   superAdmin('super_admin', 'Super Admin');
@@ -26,6 +29,10 @@ enum AppRole {
         return AppRole.dataEntry;
       case 'accountant':
         return AppRole.accountant;
+      case 'manager':
+        return AppRole.manager;
+      case 'store_keeper':
+        return AppRole.storeKeeper;
       default:
         return AppRole.viewer;
     }
@@ -68,7 +75,21 @@ class UserProfile extends Equatable {
   bool get canSeeEngineers => role >= AppRole.dataEntry;
 
   /// May see, add and edit purchase bills.
-  bool get canManagePurchases => isAdmin || role == AppRole.accountant;
+  bool get canManagePurchases => isAdmin || role == AppRole.accountant || role == AppRole.manager;
+
+  // ── Delivery Challan portal (separate from the roles above) ──
+
+  /// Sees the portal. Operators and viewers never do.
+  bool get canUsePortal => isAdmin || const {AppRole.storeKeeper, AppRole.accountant, AppRole.manager}.contains(role);
+
+  /// Changes apply at once; approves others' changes and delete requests.
+  bool get canApproveChallans => isAdmin || role == AppRole.manager;
+
+  /// Creates and edits challans, but they wait for a manager / admin.
+  bool get challanNeedsApproval => canUsePortal && !canApproveChallans;
+
+  /// Trash page: super admins see everything, managers / admins only challans.
+  bool get canSeeTrash => isSuperAdmin || canApproveChallans;
 
   /// Technical machine config (PC, network, licenses, invoice) is admin-only.
   bool get canSeeMachineDetails => isAdmin;
@@ -80,8 +101,10 @@ class UserProfile extends Equatable {
 
   /// Roles this user may assign when creating or editing other users.
   List<AppRole> get assignableRoles => switch (role) {
-        AppRole.superAdmin => const [AppRole.viewer, AppRole.accountant, AppRole.dataEntry, AppRole.admin],
-        AppRole.admin => const [AppRole.viewer, AppRole.accountant, AppRole.dataEntry],
+        AppRole.superAdmin => const [
+            AppRole.viewer, AppRole.storeKeeper, AppRole.accountant, AppRole.manager, AppRole.dataEntry, AppRole.admin,
+          ],
+        AppRole.admin => const [AppRole.viewer, AppRole.storeKeeper, AppRole.accountant, AppRole.manager, AppRole.dataEntry],
         _ => const [],
       };
 

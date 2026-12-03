@@ -48,7 +48,9 @@ class _Look {
 /// The design's names for the roles.
 String _roleName(AppRole role) => switch (role) {
       AppRole.viewer => 'Viewer',
+      AppRole.storeKeeper => 'Store keeper',
       AppRole.accountant => 'Accountant',
+      AppRole.manager => 'Manager',
       AppRole.dataEntry => 'Operator',
       AppRole.admin => 'Admin',
       AppRole.superAdmin => 'Super admin',

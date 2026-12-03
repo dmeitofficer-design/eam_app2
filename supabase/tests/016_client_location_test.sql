@@ -1,5 +1,7 @@
 -- supabase test db --linked     (runs in a transaction, rolled back)
 BEGIN;
+-- The CLI's temporary login role can't use the extensions schema; postgres can.
+SET LOCAL ROLE postgres;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET search_path = public, extensions;
 

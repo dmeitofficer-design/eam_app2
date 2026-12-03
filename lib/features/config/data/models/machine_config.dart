@@ -13,6 +13,9 @@ class MachineConfig extends Equatable {
   final String? brand;
   final String? genre;
 
+  /// Model rows: warranty the challan form fills in (set from the portal).
+  final int? defaultWarrantyMonths;
+
   const MachineConfig({
     required this.id,
     required this.configType,
@@ -21,6 +24,7 @@ class MachineConfig extends Equatable {
     required this.isActive,
     this.brand,
     this.genre,
+    this.defaultWarrantyMonths,
   });
 
   factory MachineConfig.fromJson(Map<String, dynamic> json) => MachineConfig(
@@ -31,6 +35,7 @@ class MachineConfig extends Equatable {
         isActive: json['is_active'] as bool? ?? true,
         brand: json['brand'] as String?,
         genre: json['genre'] as String?,
+        defaultWarrantyMonths: (json['default_warranty_months'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
