@@ -54,6 +54,10 @@ class ChallanItem {
     this.unit = 'Pcs',
     this.warrantyMonths,
     this.remarks,
+    this.size,
+    this.packQty,
+    this.packUnit = 'Carton',
+    this.workstation,
   });
 
   final String description;
@@ -66,6 +70,17 @@ class ChallanItem {
   final int? warrantyMonths;
   final String? remarks;
 
+  /// X-ray films: "11X14" (inches).
+  final String? size;
+
+  /// A second count beside qty, e.g. 20 Pkt in 04 Carton.
+  final int? packQty;
+  final String packUnit;
+
+  /// FPD workstation on the same line: type (Standard PC / Brand PC), brand,
+  /// model, serial, spec. Null when there is none.
+  final Map<String, dynamic>? workstation;
+
   factory ChallanItem.fromJson(Map<String, dynamic> j) => ChallanItem(
         description: j['description'] as String,
         brand: j['brand'] as String?,
@@ -76,6 +91,10 @@ class ChallanItem {
         unit: j['unit'] as String? ?? 'Pcs',
         warrantyMonths: (j['warranty_months'] as num?)?.toInt(),
         remarks: j['remarks'] as String?,
+        size: j['size'] as String?,
+        packQty: (j['pack_qty'] as num?)?.toInt(),
+        packUnit: j['pack_unit'] as String? ?? 'Carton',
+        workstation: j['workstation'] as Map<String, dynamic>?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -88,6 +107,10 @@ class ChallanItem {
         'unit': unit,
         'warranty_months': warrantyMonths,
         'remarks': _blank(remarks),
+        'size': _blank(size),
+        'pack_qty': packQty,
+        'pack_unit': packUnit,
+        'workstation': workstation,
       };
 
   /// The description cell: name, then model / brand / origin / serials on
@@ -100,10 +123,26 @@ class ChallanItem {
         if (serials.length == 1) 'S/N: ${serials.first}',
         if (serials.length > 1)
           for (final (i, s) in serials.indexed) 'S/N${i + 1}: $s',
+        ..._workstationLines,
       ];
 
-  /// "01 Set".
-  String get printedQty => '${qty.toString().padLeft(2, '0')} $unit';
+  List<String> get _workstationLines {
+    final w = workstation;
+    if (w == null) return const [];
+    String? f(String k) => _blank(w[k] as String?);
+    final name = [f('brand'), f('model')].whereType<String>().join(' ');
+    return [
+      'Workstation: ${f('type') ?? 'PC'}${name.isEmpty ? '' : ' - $name'}',
+      if (f('spec') != null) f('spec')!,
+      if (f('serial') != null) 'Workstation S/N: ${f('serial')}',
+    ];
+  }
+
+  /// "01 Set", or "20 Pkt" over "04 Carton".
+  String get printedQty => [
+        '${qty.toString().padLeft(2, '0')} $unit',
+        if (packQty != null) '${packQty.toString().padLeft(2, '0')} $packUnit',
+      ].join('\n');
 }
 
 enum ChallanStatus {
@@ -306,6 +345,6 @@ class DeliveryChallan {
         quotationNo,
         workOrderNo,
         deliveryOrderNo,
-        for (final i in items) ...[i.description, i.brand, i.model, ...i.serials],
+        for (final i in items) ...[i.description, i.brand, i.model, i.size, ...i.serials],
       ].whereType<String>().join(' ').toLowerCase();
 }

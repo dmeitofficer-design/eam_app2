@@ -97,4 +97,42 @@ void main() {
       expect(c.canSavePdf, status == ApprovalStatus.approved, reason: status.value);
     }
   });
+
+  test('film challans print a size column and the carton count', () async {
+    final films = DeliveryChallan(
+      challanNo: 'CN0008',
+      date: DateTime(2026, 12, 9),
+      clientName: 'A',
+      clientAddress: 'B',
+      deliveryAddress: 'C',
+      items: const [
+        ChallanItem(description: 'Digital Dry Film, 100 NIF', size: '11X14', qty: 20, unit: 'Pkt', packQty: 4),
+        ChallanItem(description: 'Digital Dry Film, 100 NIF', size: '14X17', qty: 5, unit: 'Pkt', packQty: 1),
+      ],
+    );
+    expect(films.items.first.printedQty, '20 Pkt\n04 Carton');
+    expect(films.items.first.toJson(), containsPair('size', '11X14'));
+    final doc = PdfDocument(inputBytes: await buildChallanPdf(films));
+    final text = PdfTextExtractor(doc).extractText();
+    doc.dispose();
+    for (final s in ['Size in Inch', '11X14', '14X17', '20 Pkt', '04 Carton', '05 Pkt', '01 Carton']) {
+      expect(text, contains(s));
+    }
+    // Machines keep the old four columns.
+    final plain = PdfDocument(inputBytes: await buildChallanPdf(_brac));
+    expect(PdfTextExtractor(plain).extractText(), isNot(contains('Size in Inch')));
+    plain.dispose();
+  });
+
+  test('an FPD prints its workstation on the same line', () {
+    const fpd = ChallanItem(
+      description: 'Flat Panel Detector',
+      model: 'Venu1717',
+      serials: ['FPD1'],
+      workstation: {'type': 'Brand PC', 'brand': 'HP', 'model': 'ProDesk 400', 'serial': 'WS9', 'spec': 'Core i5, 8GB'},
+    );
+    expect(fpd.printedLines, containsAllInOrder(['S/N: FPD1', 'Workstation: Brand PC - HP ProDesk 400', 'Core i5, 8GB', 'Workstation S/N: WS9']));
+    expect(ChallanItem.fromJson(fpd.toJson()..['qty'] = 1).workstation?['brand'], 'HP');
+    expect(const ChallanItem(description: 'x', workstation: {'type': 'Standard PC', 'spec': ''}).printedLines.last, 'Workstation: Standard PC');
+  });
 }
