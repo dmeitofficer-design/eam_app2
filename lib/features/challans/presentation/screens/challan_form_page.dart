@@ -22,7 +22,9 @@ import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
 import '../widgets/challan_preview.dart';
 
-const _units = ['Pcs', 'Set', 'Nos', 'Unit', 'Box', 'Pair', 'Roll'];
+const _units = ['Pcs', 'Set', 'Nos', 'Unit', 'Box', 'Pair', 'Roll', 'Pkt', 'Carton'];
+const _packUnits = ['Carton', 'Box', 'Pkt'];
+const _filmSizes = ['8X10', '10X12', '11X14', '14X17'];
 const _warranties = [0, 3, 6, 12, 18, 24, 30, 36, 60];
 
 class ChallanFormPage extends StatelessWidget {
@@ -47,13 +49,31 @@ class _ItemRow {
         serials = TextEditingController(text: i?.serials.join('\n') ?? ''),
         qty = TextEditingController(text: '${i?.qty ?? 1}'),
         remarks = TextEditingController(text: i?.remarks ?? ''),
+        size = TextEditingController(text: i?.size ?? ''),
+        packQty = TextEditingController(text: i?.packQty?.toString() ?? ''),
+        packUnit = i?.packUnit ?? 'Carton',
         unit = i?.unit ?? 'Pcs',
-        warranty = i?.warrantyMonths ?? 0;
+        warranty = i?.warrantyMonths ?? 0,
+        film = (i?.size?.trim().isNotEmpty ?? false) || i?.packQty != null,
+        hasWs = i?.workstation != null,
+        wsType = i?.workstation?['type'] as String? ?? 'Standard PC',
+        wsBrand = TextEditingController(text: i?.workstation?['brand'] as String? ?? ''),
+        wsModel = TextEditingController(text: i?.workstation?['model'] as String? ?? ''),
+        wsSerial = TextEditingController(text: i?.workstation?['serial'] as String? ?? ''),
+        wsSpec = TextEditingController(text: i?.workstation?['spec'] as String? ?? '');
 
-  final TextEditingController description, origin, serials, qty, remarks;
-  String brand, model, unit;
+  final TextEditingController description, origin, serials, qty, remarks, size, packQty;
+  String brand, model, unit, packUnit;
   int warranty;
   bool keepWarranty = false;
+
+  /// X-ray film: size and carton count instead of serial numbers.
+  bool film;
+
+  /// FPD: workstation delivered with it, printed on the same line.
+  bool hasWs;
+  String wsType;
+  final TextEditingController wsBrand, wsModel, wsSerial, wsSpec;
 
   int get qtyValue => int.tryParse(qty.text.trim()) ?? 0;
   List<String> get serialList => [for (final s in serials.text.split(RegExp(r'[\n,]'))) if (s.trim().isNotEmpty) s.trim()];
@@ -63,15 +83,27 @@ class _ItemRow {
         brand: brand,
         model: model,
         origin: origin.text,
-        serials: serialList,
+        serials: film ? const [] : serialList,
         qty: qtyValue,
         unit: unit,
         warrantyMonths: warranty > 0 ? warranty : null,
         remarks: remarks.text,
+        size: film ? size.text : null,
+        packQty: film ? int.tryParse(packQty.text.trim()) : null,
+        packUnit: packUnit,
+        workstation: film || !hasWs
+            ? null
+            : {
+                'type': wsType,
+                if (wsType == 'Brand PC') 'brand': wsBrand.text.trim(),
+                if (wsType == 'Brand PC') 'model': wsModel.text.trim(),
+                'serial': wsSerial.text.trim(),
+                'spec': wsSpec.text.trim(),
+              },
       );
 
   void dispose() {
-    for (final c in [description, origin, serials, qty, remarks]) {
+    for (final c in [description, origin, serials, qty, remarks, size, packQty, wsBrand, wsModel, wsSerial, wsSpec]) {
       c.dispose();
     }
   }
@@ -624,6 +656,12 @@ class _ItemEditor extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback? onRemove;
 
+  /// Flat panel detector, judged from the description, model or its library genre.
+  bool get _isFpd {
+    final t = '${row.description.text} ${row.model} ${config.modelNamed(row.model)?.genre ?? ''}'.toLowerCase();
+    return RegExp(r'\bfpd\b|flat ?panel|detector').hasMatch(t);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -642,11 +680,29 @@ class _ItemEditor extends StatelessWidget {
               onPressed: onRemove,
             ),
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('Machine / other')),
+              ButtonSegment(value: true, label: Text('X-ray film')),
+            ],
+            selected: {row.film},
+            onSelectionChanged: (v) {
+              row.film = v.first;
+              if (row.film && row.unit == 'Pcs') row.unit = 'Pkt';
+              onChanged();
+            },
+          ),
+        ),
+        gap,
         LibraryField(
           value: row.model,
           hint: 'Model (from the Machine Library, or type a new one)',
           prefixIcon: Icons.precision_manufacturing_outlined,
-          options: (q) => config.modelOptions(q, brand: row.brand),
+          // Film items list only film models (genre says "film"); other items hide them.
+          options: (q) => [for (final o in config.modelOptions(q, brand: row.brand)) if ((o.genre ?? '').toLowerCase().contains('film') == row.film) o],
           onChanged: (v) {
             row.model = v;
             onChanged();
@@ -682,6 +738,7 @@ class _ItemEditor extends StatelessWidget {
           controller: row.description,
           minLines: 1,
           maxLines: 3,
+          onChanged: (_) => onChanged(),
           decoration: const InputDecoration(labelText: 'Description * (e.g. 500mA X-Ray Machine)'),
         ),
         gap,
@@ -700,6 +757,7 @@ class _ItemEditor extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: DropdownButtonFormField<String>(
+                key: ValueKey('u${row.unit}'),
                 isExpanded: true,
                 initialValue: _units.contains(row.unit) ? row.unit : null,
                 decoration: const InputDecoration(labelText: 'Unit'),
@@ -729,6 +787,54 @@ class _ItemEditor extends StatelessWidget {
             ),
           ],
         ),
+        // Films: "11X14", 20 Pkt in 04 Carton. Both optional.
+        if (row.film) ...[
+        gap,
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: row.size.text.trim().isEmpty ? null : row.size.text.trim(),
+                decoration: const InputDecoration(labelText: 'Size in inch (films)'),
+                items: [
+                  // Keep an older free-typed size selectable so editing doesn't drop it.
+                  for (final s in {..._filmSizes, if (row.size.text.trim().isNotEmpty) row.size.text.trim()})
+                    DropdownMenuItem(value: s, child: Text(s)),
+                ],
+                onChanged: (v) {
+                  row.size.text = v ?? '';
+                  onChanged();
+                },
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            SizedBox(
+              width: 80,
+              child: TextField(
+                controller: row.packQty,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => onChanged(),
+                decoration: const InputDecoration(labelText: 'Also'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _packUnits.contains(row.packUnit) ? row.packUnit : 'Carton',
+                decoration: const InputDecoration(labelText: 'Packed in'),
+                items: [for (final u in _packUnits) DropdownMenuItem(value: u, child: Text(u))],
+                onChanged: (v) {
+                  row.packUnit = v ?? 'Carton';
+                  onChanged();
+                },
+              ),
+            ),
+          ],
+        ),
+        ],
         if (row.model.trim().isNotEmpty)
           Material(
             type: MaterialType.transparency,
@@ -744,6 +850,7 @@ class _ItemEditor extends StatelessWidget {
               title: Text('Use this warranty for ${row.model.trim()} next time', style: theme.textTheme.bodySmall),
             ),
           ),
+        if (!row.film) ...[
         gap,
         TextField(
           controller: row.serials,
@@ -756,8 +863,59 @@ class _ItemEditor extends StatelessWidget {
             errorText: mismatch ? '$serials serials but qty is ${row.qtyValue}' : null,
           ),
         ),
+        ],
         gap,
         TextField(controller: row.remarks, decoration: const InputDecoration(labelText: 'Remarks')),
+        if (!row.film && (_isFpd || row.hasWs)) ...[
+          Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: row.hasWs,
+              onChanged: (v) {
+                row.hasWs = v ?? false;
+                onChanged();
+              },
+              title: Text('Workstation included', style: theme.textTheme.bodyMedium),
+            ),
+          ),
+          if (row.hasWs) ...[
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'Standard PC', label: Text('Standard PC'), icon: Icon(Icons.computer_rounded)),
+                ButtonSegment(value: 'Brand PC', label: Text('Brand PC'), icon: Icon(Icons.verified_outlined)),
+              ],
+              selected: {row.wsType},
+              onSelectionChanged: (v) {
+                row.wsType = v.first;
+                onChanged();
+              },
+            ),
+            if (row.wsType == 'Brand PC') ...[
+              gap,
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: row.wsBrand, onChanged: (_) => onChanged(), decoration: const InputDecoration(labelText: 'PC brand', hintText: 'HP'))),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: TextField(controller: row.wsModel, onChanged: (_) => onChanged(), decoration: const InputDecoration(labelText: 'PC model', hintText: 'ProDesk 400 G9'))),
+                ],
+              ),
+            ],
+            gap,
+            TextField(
+              controller: row.wsSpec,
+              minLines: 1,
+              maxLines: 3,
+              onChanged: (_) => onChanged(),
+              decoration: const InputDecoration(labelText: 'Workstation details', hintText: 'Core i5, 8GB RAM, 256GB SSD, 22-inch monitor'),
+            ),
+            gap,
+            TextField(controller: row.wsSerial, onChanged: (_) => onChanged(), decoration: const InputDecoration(labelText: 'Workstation serial (optional)')),
+          ],
+        ],
       ],
     );
   }

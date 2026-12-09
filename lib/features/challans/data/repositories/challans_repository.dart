@@ -82,6 +82,14 @@ class ChallansRepository {
   Future<bool> delete(String id, {String? reason}) async =>
       await _client.rpc('delete_challan', params: {'p_id': id, 'reason': reason}) as bool;
 
+  /// Super admin, end of testing: deletes every CN challan for good and
+  /// starts numbering at CN0001 again. Returns how many were deleted.
+  Future<int> resetAll() async {
+    final n = await _client.rpc('reset_challans') as int;
+    OfflineCache.invalidate('challan');
+    return n;
+  }
+
   Future<void> reviewDelete(String id, {required bool approve, String? note}) =>
       _client.rpc('review_challan_delete', params: {'p_id': id, 'approve': approve, 'note': note});
 

@@ -16,6 +16,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../../../core/widgets/error_state_widget.dart';
+import '../../../approvals/presentation/delete_or_request.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
 import 'challan_form_page.dart';
@@ -92,6 +94,33 @@ class _ChallansScreenState extends State<ChallansScreen> {
     if (mounted) unawaited(_load());
   }
 
+  /// Super admin only: wipes the test challans and restarts at CN0001.
+  Future<void> _reset() async {
+    final typed = await askForText(
+      context,
+      title: 'Reset all challans?',
+      message: 'Every CN challan is deleted for good: not to the Trash, no undo. '
+          'The next challan will be CN0001. Type RESET to confirm.',
+      hint: 'RESET',
+      confirmLabel: 'Reset',
+      destructive: true,
+    );
+    if (typed == null || !mounted) return;
+    if (typed.trim() != 'RESET') {
+      AppFeedback.warning(context, 'Nothing was deleted: type RESET to confirm.');
+      return;
+    }
+    try {
+      final n = await context.read<ChallansRepository>().resetAll();
+      if (!mounted) return;
+      unawaited(HapticFeedback.heavyImpact());
+      AppFeedback.success(context, '$n challans deleted. The next one is CN0001.');
+      await _load();
+    } catch (e) {
+      if (mounted) AppFeedback.error(context, ErrorFormatter.format(e));
+    }
+  }
+
   Future<void> _open(DeliveryChallan c) async {
     unawaited(HapticFeedback.selectionClick());
     await context.push('/challans/${c.id}', extra: c);
@@ -107,6 +136,8 @@ class _ChallansScreenState extends State<ChallansScreen> {
     final q = _query.trim().toLowerCase();
     final shown = [for (final c in all) if (_filter.test(c) && (q.isEmpty || c.searchText.contains(q))) c];
     final awaiting = all.where((c) => c.awaitingReview).length;
+    final auth = context.watch<AuthBloc>().state;
+    final superAdmin = auth is AuthAuthenticated && auth.profile.isSuperAdmin;
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
@@ -122,6 +153,12 @@ class _ChallansScreenState extends State<ChallansScreen> {
                   Row(
                     children: [
                       Expanded(child: Text('Delivery Challans', style: theme.textTheme.headlineLarge)),
+                      if (superAdmin)
+                        IconButton(
+                          tooltip: 'Reset all challans (end of testing)',
+                          icon: const Icon(Icons.restart_alt_rounded, color: AppColors.error),
+                          onPressed: _reset,
+                        ),
                       ElevatedButton.icon(
                         onPressed: _new,
                         icon: const Icon(Icons.add_rounded, size: 18),

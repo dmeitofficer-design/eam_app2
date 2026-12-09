@@ -148,7 +148,8 @@ then or now.
 ## Phase 7: Delivery Challan portal
 
 Run `019_portal_role_values.sql` on its own, then `020_delivery_challans.sql`, `021_challan_fixes.sql`
-and `022_challan_restore_rejected_edit.sql`
+`022_challan_restore_rejected_edit.sql`, `023_challan_films_reset.sql`
+and `024_challan_workstation.sql` (FPD workstation kept on the item line)
 (a new enum value can't be used in the run that adds it). Then redeploy the
 `manage-users` Edge Function so admins can create managers and store keepers.
 
@@ -162,6 +163,8 @@ and `022_challan_restore_rejected_edit.sql`
   changed. Old challans imported from the SQL editor keep the number they
   bring, e.g. `O3415`.
 - Rejecting an edit of an approved challan brings the approved version back.
+- Items can carry a film size (11X14) and a second count (20 Pkt + 04 Carton).
+- `reset_challans()` (super admin, Challans screen): deletes every CN challan for good and restarts at CN0001.
 - A customer typed in that isn't a client yet is added as a pending client.
 - Deleted challans go to the Trash; managers and admins can restore them,
   only super admins delete them for good.

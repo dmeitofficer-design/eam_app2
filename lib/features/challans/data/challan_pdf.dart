@@ -74,13 +74,17 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {double topMargin = 0}) asy
   y += 10;
 
   // Items
-  final grid = PdfGrid()..columns.add(count: 4);
+  // Films print a size column; other challans don't get an empty one.
+  final sized = c.items.any((i) => i.size?.trim().isNotEmpty ?? false);
+  final heads = ['SL', 'Description', if (sized) 'Size in Inch', 'Quantity', 'Remarks'];
+  final grid = PdfGrid()..columns.add(count: heads.length);
   grid.columns[0].width = 34;
-  grid.columns[2].width = 70;
-  grid.columns[3].width = 90;
+  if (sized) grid.columns[2].width = 64;
+  grid.columns[heads.length - 2].width = 70;
+  grid.columns[heads.length - 1].width = 90;
   grid.headers.add(1);
   final head = grid.headers[0];
-  for (final (i, h) in ['SL', 'Description', 'Quantity', 'Remarks'].indexed) {
+  for (final (i, h) in heads.indexed) {
     head.cells[i].value = h;
     head.cells[i].style = PdfGridCellStyle(font: bold, cellPadding: PdfPaddings(left: 4, right: 4, top: 4, bottom: 4));
   }
@@ -88,8 +92,9 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {double topMargin = 0}) asy
     final row = grid.rows.add();
     row.cells[0].value = (i + 1).toString().padLeft(2, '0');
     row.cells[1].value = item.printedLines.join('\n');
-    row.cells[2].value = item.printedQty;
-    row.cells[3].value = item.remarks ?? '';
+    if (sized) row.cells[2].value = item.size?.trim() ?? '';
+    row.cells[heads.length - 2].value = item.printedQty;
+    row.cells[heads.length - 1].value = item.remarks ?? '';
   }
   grid.style = PdfGridStyle(font: body, cellPadding: PdfPaddings(left: 4, right: 4, top: 4, bottom: 4));
   final result = grid.draw(page: page, bounds: Rect.fromLTWH(0, y, width, 0))!;
