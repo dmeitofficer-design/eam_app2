@@ -236,7 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text('Welcome back', style: DesignType.oddlini(25, Colors.white)),
                       const SizedBox(height: 4),
                       Text(
-                        'DME Client Manager · sign in to continue',
+                        'Client Manager · sign in to continue',
                         style: DesignType.elms(13, Colors.white.withValues(alpha: 0.88), FontWeight.w300),
                       ),
                     ],

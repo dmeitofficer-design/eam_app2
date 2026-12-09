@@ -179,37 +179,14 @@ class _DesktopShellState extends State<_DesktopShell> {
                         onTap: () => _handleGlobalRefresh(context),
                         borderRadius: BorderRadius.circular(AppRadius.xs),
                         splashColor: AppColors.accent.withValues(alpha: 0.3),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: AppColors.accent,
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                          ),
-                          child: const Icon(
-                            Icons.account_tree,
-                            color: Colors.white,
-                            size: 20,
-                          ),
+                        // The logo carries the "client manager" name itself.
+                        child: SvgPicture.asset(
+                          isDark ? 'assets/icons/logo_white.svg' : 'assets/icons/logo_black.svg',
+                          height: 44,
+                          semanticsLabel: AppStrings.appName,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'DME Client Manager',
-                              style: theme.textTheme.titleSmall,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              'EAM Platform',
-                              style: theme.textTheme.labelSmall,
-                            ),
-                          ],
-                        ),
-                      ),
+                      const Spacer(),
                       NotificationsBell(
                         color: isDark ? AppColors.textSecondary : AppColors.lightTextSecondary,
                       ),

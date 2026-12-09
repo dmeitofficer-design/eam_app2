@@ -1,6 +1,6 @@
 {
-    "name": "eam_platform",
-    "short_name": "eam_platform",
+    "name": "Client Manager",
+    "short_name": "Client Manager",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

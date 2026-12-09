@@ -25,7 +25,7 @@ class AppConstants {
 class AppStrings {
   AppStrings._();
 
-  static const String appName = 'DME CM';
+  static const String appName = 'Client Manager';
   static const String tagline = 'Enterprise Asset Management';
 
   // Dashboard
