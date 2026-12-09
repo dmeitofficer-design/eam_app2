@@ -46,9 +46,21 @@ class _UpdateDialogState extends State<UpdateDialog> {
     super.dispose();
   }
 
-  void _start() {
+  Future<void> _start() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      setState(() {
+        _progress = 0;
+        _status = 'Closing to install the update… it will reopen by itself.';
+        _error = null;
+      });
+      // Returns only when the folder can't be written; then use the browser.
+      if (await UpdateService.installWindowsUpdate(widget.info.downloadUrl)) return;
+      _fail("Can't update this folder. Download the new version in the browser instead.");
+      await UpdateService.launchUpdateUrl(widget.info.downloadUrl);
+      return;
+    }
     if (!_inAppInstall) {
-      UpdateService.launchUpdateUrl(widget.info.downloadUrl);
+      await UpdateService.launchUpdateUrl(widget.info.downloadUrl);
       return;
     }
     setState(() {
@@ -86,7 +98,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       case OtaStatus.ALREADY_RUNNING_ERROR:
         setState(() => _status = 'The download is already running.');
       case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
-        _fail('Allow "Install unknown apps" for DME CM in your phone settings, '
+        _fail('Allow "Install unknown apps" for Client Manager in your phone settings, '
             'then tap Update again.');
       case OtaStatus.CANCELED:
         _fail('The update was cancelled.');
@@ -121,7 +133,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(info.releaseNotes ?? 'A new version of DME CM is available.'),
+            Text(info.releaseNotes ?? 'A new version of Client Manager is available.'),
             if (info.isMandatory) ...[
               const SizedBox(height: 12),
               const Text(

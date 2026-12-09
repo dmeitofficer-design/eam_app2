@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -77,6 +79,56 @@ class UpdateService {
       debugPrint(stackTrace.toString());
     }
     return null;
+  }
+
+  /// Windows: a PowerShell window downloads the zip, waits for this app to
+  /// close, unpacks it over this app's own folder and starts it again, so
+  /// each update replaces the old copy instead of leaving another folder.
+  /// False when the folder can't be written (e.g. Program Files): the caller
+  /// falls back to the browser download.
+  static Future<bool> installWindowsUpdate(String url) async {
+    final exe = Platform.resolvedExecutable;
+    final dir = File(exe).parent.path;
+    try {
+      final probe = File('$dir${Platform.pathSeparator}.update_probe');
+      await probe.writeAsString('x');
+      await probe.delete();
+    } catch (_) {
+      return false;
+    }
+    final script = File('${Directory.systemTemp.path}${Platform.pathSeparator}dme-cm-update.ps1');
+    await script.writeAsString(windowsUpdateScript(url: url, dir: dir, exe: exe, pid: pid));
+    await Process.start(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script.path],
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
+  }
+
+  @visibleForTesting
+  static String windowsUpdateScript({required String url, required String dir, required String exe, required int pid}) {
+    String q(String s) => "'${s.replaceAll("'", "''")}'";
+    return '''
+\$ErrorActionPreference = 'Stop'
+\$Host.UI.RawUI.WindowTitle = 'Updating Client Manager'
+\$zip = Join-Path \$env:TEMP 'dme-cm-update.zip'
+try {
+  Write-Host 'Downloading the update...'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  Invoke-WebRequest -Uri ${q(url)} -OutFile \$zip -UseBasicParsing
+  Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
+  Write-Host 'Installing...'
+  Expand-Archive -Path \$zip -DestinationPath ${q(dir)} -Force
+  Remove-Item \$zip -ErrorAction SilentlyContinue
+  Start-Process -FilePath ${q(exe)}
+} catch {
+  Write-Host "Update failed: \$_" -ForegroundColor Red
+  Write-Host 'Your current version was kept. Open the app and try again.'
+  Read-Host 'Press Enter to close'
+  Start-Process -FilePath ${q(exe)}
+}
+''';
   }
 
   static Future<void> launchUpdateUrl(String url) async {

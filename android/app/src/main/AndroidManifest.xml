@@ -35,7 +35,7 @@
     </queries>
 
     <application
-        android:label="DME CM"
+        android:label="Client Manager"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <activity
