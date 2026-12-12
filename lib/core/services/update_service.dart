@@ -68,7 +68,7 @@ class UpdateService {
           hasUpdate: true,
           isMandatory: response['is_mandatory'] ?? false,
           latestVersion: response['latest_version'] as String,
-          downloadUrl: response['download_url'] as String,
+          downloadUrl: windowsDownload(response['download_url'] as String, packaged: isMsix),
           releaseNotes: response['release_notes'] as String?,
         );
       } else {
@@ -80,6 +80,16 @@ class UpdateService {
     }
     return null;
   }
+
+  /// Installed from the MSIX (lives under WindowsApps, read-only).
+  static bool get isMsix =>
+      !kIsWeb && Platform.isWindows && Platform.resolvedExecutable.toLowerCase().contains(r'\windowsapps\');
+
+  /// The MSIX sits beside the zip in the same release; the installed app
+  /// takes it so Windows' installer updates the one copy.
+  @visibleForTesting
+  static String windowsDownload(String url, {required bool packaged}) =>
+      packaged ? url.replaceFirst(RegExp(r'[^/]+\.zip$'), 'ClientManager.msix') : url;
 
   /// Windows: a PowerShell window downloads the zip, waits for this app to
   /// close, unpacks it over this app's own folder and starts it again, so
