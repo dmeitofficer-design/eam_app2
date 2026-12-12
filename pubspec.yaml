@@ -2,7 +2,7 @@ name: eam_platform
 description: Enterprise Asset Management Platform for Medical Equipment
 
 publish_to: 'none'
-version: 1.1.14+33
+version: 1.1.15+34
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -65,11 +65,11 @@ dev_dependencies:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: false
-  image_path: "assets/icons/client_manager.png"
+  image_path: "assets/icons/client_manager_icon.png"
   min_sdk_android: 21
   windows:
     generate: true
-    image_path: "assets/icons/client_manager.png"
+    image_path: "assets/icons/client_manager_icon.png"
     icon_size: 256 # Higher resolution icon size for modern Windows displays
 flutter:
   uses-material-design: true
@@ -88,10 +88,10 @@ flutter:
           weight: 700
 
 msix_config:
-  display_name: "DME Client Manager"
+  display_name: "Client Manager"
   publisher_display_name: "Md Mehedi Hasan"
   identity_name: "com.dmebd.clientmanager"
   msix_version: "1.0.1.8"
-  logo_path: "assets/icons/window_logo.png" # Must be a high-res .png file (400x400px+)
+  logo_path: "assets/icons/client_manager_icon.png" # Must be a high-res .png file (400x400px+)
   capabilities: 'internetClient'
   publisher: 'CN=Md Mehedi Hasan, O=DME, C=BD' # Required for generating local installs

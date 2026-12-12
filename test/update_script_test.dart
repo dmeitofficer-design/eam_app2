@@ -16,4 +16,11 @@ void main() {
     expect(s, contains(r"Start-Process -FilePath 'C:\Users\O''Neil\DME CM\eam_platform.exe'"));
     expect(s, contains(r'$zip = Join-Path $env:TEMP'));
   });
+
+  test('the MSIX-installed app downloads the MSIX from the same release', () {
+    const zip = 'https://github.com/o/r/releases/download/v1.1.15%2B34/DME-CM-windows.zip';
+    expect(UpdateService.windowsDownload(zip, packaged: true),
+        'https://github.com/o/r/releases/download/v1.1.15%2B34/ClientManager.msix');
+    expect(UpdateService.windowsDownload(zip, packaged: false), zip);
+  });
 }

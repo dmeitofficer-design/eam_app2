@@ -176,10 +176,31 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/DME-CM-windows.zip
 
+      # Installed "Client Manager" app: one copy, updates in place. Signed with
+      # our own certificate; each PC trusts ClientManager.cer once.
+      - name: Package as MSIX
+        shell: pwsh
+        env:
+          MSIX_CERT_PFX: ${{ secrets.MSIX_CERT_PFX }}
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+        run: |
+          if (-not $env:MSIX_CERT_PFX) { Write-Error 'Add the MSIX_CERT_PFX and MSIX_CERT_PASSWORD secrets.'; exit 1 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'cert.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:MSIX_CERT_PFX))
+          dart run msix:create --build-windows false --version "${{ needs.version.outputs.name }}.0" `
+            --certificate-path $pfx --certificate-password $env:MSIX_CERT_PASSWORD `
+            --install-certificate false --output-path dist --output-name ClientManager
+          Remove-Item $pfx
+          if (-not (Test-Path dist/ClientManager.msix)) { Write-Error 'MSIX was not created'; exit 1 }
+          Copy-Item windows/signing/ClientManager.cer dist/
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/DME-CM-windows.zip
+          path: |
+            dist/DME-CM-windows.zip
+            dist/ClientManager.msix
+            dist/ClientManager.cer
           if-no-files-found: error
 
   publish:
@@ -195,11 +216,13 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: DME CM ${{ needs.version.outputs.name }} (build ${{ needs.version.outputs.build }})
+          name: Client Manager ${{ needs.version.outputs.name }} (build ${{ needs.version.outputs.build }})
           body: ${{ needs.version.outputs.notes }}
           files: |
             dist/DME-CM.apk
             dist/DME-CM-windows.zip
+            dist/ClientManager.msix
+            dist/ClientManager.cer
 
       # Installed apps read app_versions on start-up and offer the update.
       - name: Announce the version to installed apps

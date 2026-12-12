@@ -47,7 +47,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
   }
 
   Future<void> _start() async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows && !UpdateService.isMsix) {
       setState(() {
         _progress = 0;
         _status = 'Closing to install the update… it will reopen by itself.';
