@@ -5,12 +5,13 @@
 
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/widgets/a4_box.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
@@ -105,7 +106,7 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
     if (mounted) await _load();
   }
 
-  Future<void> _savePdf() async {
+  Future<void> _print() async {
     setState(() => _busy = true);
     try {
       // Read again: someone may have edited it since this screen opened.
@@ -113,20 +114,17 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
       if (!mounted) return;
       setState(() => _c = c);
       if (!c.canSavePdf) {
-        AppFeedback.warning(context, 'The PDF can be saved once ${c.challanNo} is approved.');
+        AppFeedback.warning(context, '${c.challanNo} can be printed once it is approved.');
         return;
       }
       final bytes = await context.read<BillsRepository>().challanPdf(c);
-      final path = await FilePicker.saveFile(
-        dialogTitle: 'Save challan',
-        fileName: '${c.challanNo}_${c.clientName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf',
-        type: FileType.custom,
-        allowedExtensions: const ['pdf'],
-        bytes: bytes,
+      // The system print dialog; its printer list also offers saving as PDF.
+      await Printing.layoutPdf(
+        name: '${c.challanNo}_${c.clientName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}',
+        onLayout: (_) async => bytes,
       );
-      if (path != null && mounted) AppFeedback.success(context, 'Saved ${c.challanNo}.pdf');
     } catch (e) {
-      if (mounted) AppFeedback.error(context, 'Could not save the PDF: ${ErrorFormatter.format(e)}');
+      if (mounted) AppFeedback.error(context, 'Could not print: ${ErrorFormatter.format(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -206,9 +204,9 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
             ? null
             : [
                 IconButton(
-                  tooltip: 'Save as PDF',
-                  icon: const Icon(Icons.picture_as_pdf_rounded),
-                  onPressed: _busy ? null : _savePdf,
+                  tooltip: 'Print',
+                  icon: const Icon(Icons.print_rounded),
+                  onPressed: _busy ? null : _print,
                 ),
                 if (leftToBill)
                   IconButton(
@@ -360,7 +358,7 @@ class _Document extends StatelessWidget {
           Text('${challanDate(c.date)}${c.fileNo == null ? '' : '  ·  File ${c.fileNo}'}', style: muted),
           const Divider(height: AppSpacing.lg),
           // The approver sees exactly what will print.
-          AspectRatio(aspectRatio: 1 / 1.414, child: ChallanPreview(draft: () => c)),
+          A4Box(child: ChallanPreview(draft: () => c)),
           const Divider(height: AppSpacing.lg),
           Text(
             [

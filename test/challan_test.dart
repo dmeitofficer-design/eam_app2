@@ -85,6 +85,24 @@ void main() {
     }
   });
 
+  test('billing label: not, partly or fully billed', () {
+    DeliveryChallan make({ApprovalStatus a = ApprovalStatus.approved, ChallanStatus s = ChallanStatus.issued}) =>
+        DeliveryChallan(
+          date: DateTime(2024),
+          clientName: 'A',
+          clientAddress: 'B',
+          deliveryAddress: 'C',
+          approvalStatus: a,
+          status: s,
+          items: const [ChallanItem(id: 'x', description: 'X', qty: 2), ChallanItem(id: 'y', description: 'Y')],
+        );
+    expect(make().billingLabel({}), 'Not billed');
+    expect(make().billingLabel({'x': 2}), 'Partly billed');
+    expect(make().billingLabel({'x': 2, 'y': 1}), isNull);
+    expect(make(a: ApprovalStatus.pending).billingLabel({}), isNull);
+    expect(make(s: ChallanStatus.voided).billingLabel({}), isNull);
+  });
+
   test('only an approved challan may be saved as PDF', () {
     for (final status in ApprovalStatus.values) {
       final c = DeliveryChallan(

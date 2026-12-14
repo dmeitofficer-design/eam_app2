@@ -18,6 +18,7 @@ import '../../../../core/utils/feedback.dart';
 import '../../../../core/widgets/error_state_widget.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../bills/data/repositories/bills_repository.dart';
 import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
 import 'challan_form_page.dart';
@@ -25,15 +26,17 @@ import 'challan_form_page.dart';
 enum _Filter {
   all('All'),
   review('Awaiting approval'),
+  unbilled('Not billed'),
   rejected('Rejected'),
   voided('Void');
 
   const _Filter(this.label);
   final String label;
 
-  bool test(DeliveryChallan c) => switch (this) {
+  bool test(DeliveryChallan c, String? billing) => switch (this) {
         all => true,
         review => c.awaitingReview,
+        unbilled => billing != null,
         rejected => c.isRejected,
         voided => c.isVoid,
       };
@@ -49,6 +52,9 @@ class ChallansScreen extends StatefulWidget {
 class _ChallansScreenState extends State<ChallansScreen> {
   final _searchCtrl = TextEditingController();
   List<DeliveryChallan>? _challans;
+
+  /// Billed quantity by challan line id; null when it couldn't be loaded (offline).
+  Map<String, int>? _billed;
   String? _error;
   String _query = '';
   _Filter _filter = _Filter.all;
@@ -67,10 +73,17 @@ class _ChallansScreenState extends State<ChallansScreen> {
 
   Future<void> _load({bool refresh = true}) async {
     try {
+      final bills = context.read<BillsRepository>();
       final list = await context.read<ChallansRepository>().getChallans(refresh: refresh);
+      // Without it the list still works, just with no billing tags.
+      final billed = await bills
+          .billed([for (final c in list) if (c.canSavePdf && !c.isVoid) c.id!])
+          .then<Map<String, int>?>((m) => {for (final e in m.entries) e.key: e.value.qty})
+          .catchError((_) => null);
       if (mounted) {
         setState(() {
           _challans = list;
+          _billed = billed;
           _error = null;
         });
       }
@@ -134,8 +147,14 @@ class _ChallansScreenState extends State<ChallansScreen> {
     final hPad = isDesktop ? AppSpacing.xl : AppSpacing.md;
     final all = _challans ?? const <DeliveryChallan>[];
     final q = _query.trim().toLowerCase();
-    final shown = [for (final c in all) if (_filter.test(c) && (q.isEmpty || c.searchText.contains(q))) c];
+    final billed = _billed;
+    String? billing(DeliveryChallan c) => billed == null ? null : c.billingLabel(billed);
+    final shown = [
+      for (final c in all)
+        if (_filter.test(c, billing(c)) && (q.isEmpty || c.searchText.contains(q))) c,
+    ];
     final awaiting = all.where((c) => c.awaitingReview).length;
+    final unbilled = all.where((c) => billing(c) != null).length;
     final auth = context.watch<AuthBloc>().state;
     final superAdmin = auth is AuthAuthenticated && auth.profile.isSuperAdmin;
 
@@ -201,7 +220,13 @@ class _ChallansScreenState extends State<ChallansScreen> {
                     children: [
                       for (final f in _Filter.values)
                         ChoiceChip(
-                          label: Text(f == _Filter.review && awaiting > 0 ? '${f.label} ($awaiting)' : f.label),
+                          label: Text(
+                            switch (f) {
+                              _Filter.review when awaiting > 0 => '${f.label} ($awaiting)',
+                              _Filter.unbilled when unbilled > 0 => '${f.label} ($unbilled)',
+                              _ => f.label,
+                            },
+                          ),
                           selected: _filter == f,
                           onSelected: (_) {
                             HapticFeedback.selectionClick();
@@ -249,7 +274,11 @@ class _ChallansScreenState extends State<ChallansScreen> {
                                   padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.md),
                                   itemCount: shown.length,
                                   separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-                                  itemBuilder: (_, i) => ChallanCard(challan: shown[i], onTap: () => _open(shown[i])),
+                                  itemBuilder: (_, i) => ChallanCard(
+                                    challan: shown[i],
+                                    billing: billing(shown[i]),
+                                    onTap: () => _open(shown[i]),
+                                  ),
                                 ),
                         ),
             ),
@@ -262,9 +291,12 @@ class _ChallansScreenState extends State<ChallansScreen> {
 
 /// One challan in a list (also used on the client detail screen).
 class ChallanCard extends StatelessWidget {
-  const ChallanCard({super.key, required this.challan, required this.onTap});
+  const ChallanCard({super.key, required this.challan, required this.onTap, this.billing});
   final DeliveryChallan challan;
   final VoidCallback onTap;
+
+  /// 'Not billed' / 'Partly billed', shown under the status.
+  final String? billing;
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +348,16 @@ class ChallanCard extends StatelessWidget {
                   ],
                 ),
               ),
-              ChallanStatusChip(challan: c),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  ChallanStatusChip(challan: c),
+                  if (billing != null) ...[
+                    const SizedBox(height: 4),
+                    _Tag(billing!, AppColors.warning),
+                  ],
+                ],
+              ),
             ],
           ),
         ),
@@ -341,16 +382,25 @@ class ChallanStatusChip extends StatelessWidget {
                 : c.isRejected
                     ? ('Rejected', AppColors.error)
                     : (c.status.label, AppColors.success);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
-    );
+    return _Tag(label, color);
   }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, this.color);
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+      );
 }
 
 class _ShimmerList extends StatelessWidget {

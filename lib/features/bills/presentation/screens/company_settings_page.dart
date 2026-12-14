@@ -117,7 +117,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
     if (vat == null || vat < 0 || vat > 100 || ait == null || ait < 0 || ait > 100) {
       problem = 'VAT and AIT must be numbers from 0 to 100.';
     } else if (top == null || top < 0 || top > 150 || bottom == null || bottom < 0 || bottom > 150) {
-      problem = 'Letterhead header and footer room must be 0 to 150 mm.';
+      problem = 'Header and footer room must be 0 to 150 mm.';
     } else if (_f.entries.any((e) => e.value.text.trim().isEmpty)) {
       problem = 'Fill in every field: they all print on the bill.';
     } else if ((_lhOnBills || _lhOnChallans) && _lhPath == null) {
@@ -401,8 +401,9 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
                                   _lhOnChallans,
                                   (v) => setState(() => _lhOnChallans = v && _lhPath != null),
                                 ),
-                                _mm(_lhTop, 'Room for its header (from the top edge)'),
-                                _mm(_lhBottom, 'Room for its footer (from the bottom edge)'),
+                                // Kept blank on every bill and challan, letterhead or not.
+                                _mm(_lhTop, 'Header room on every page (from the top edge)'),
+                                _mm(_lhBottom, 'Footer room on every page (from the bottom edge)'),
                               ]),
                               ElevatedButton.icon(
                                 onPressed: _saving ? null : _save,

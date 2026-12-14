@@ -144,11 +144,16 @@ class BillsRepository {
   Future<CompanySettings> _settingsOrDefault() =>
       getSettings().catchError((Object _) => CompanySettings.fallback);
 
-  /// The letterhead [s] puts on bills ([bill]) or challans; null when off.
-  Future<Letterhead?> letterheadFor(CompanySettings s, {required bool bill}) async {
+  /// The header and footer room [s] keeps on bills ([bill]) or challans,
+  /// with its letterhead image when that's on.
+  Future<Letterhead> letterheadFor(CompanySettings s, {required bool bill}) async {
     final path = s.letterheadPath;
-    if (path == null || !(bill ? s.letterheadOnBills : s.letterheadOnChallans)) return null;
-    return Letterhead(image: await letterheadImage(path), topMm: s.letterheadTopMm, bottomMm: s.letterheadBottomMm);
+    final on = path != null && (bill ? s.letterheadOnBills : s.letterheadOnChallans);
+    return Letterhead(
+      image: on ? await letterheadImage(path) : null,
+      topMm: s.letterheadTopMm,
+      bottomMm: s.letterheadBottomMm,
+    );
   }
 
   Future<Uint8List> letterheadImage(String path) async =>

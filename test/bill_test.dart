@@ -194,6 +194,10 @@ void main() {
     expect(on.$2, contains('Net Payable Amount'));
     expect(on.$3, contains('/Image'));
     expect(plain.$3, isNot(contains('/Image')));
+    // No picture: the same header and footer room, left blank.
+    final blank = await pages(const Letterhead(topMm: 60, bottomMm: 40));
+    expect(blank.$1, on.$1);
+    expect(blank.$3, isNot(contains('/Image')));
     final challan = await buildChallanPdf(
       DeliveryChallan(date: DateTime(2026), clientName: 'A', clientAddress: 'B', deliveryAddress: 'C'),
       letterhead: Letterhead(image: png, topMm: 40, bottomMm: 25),

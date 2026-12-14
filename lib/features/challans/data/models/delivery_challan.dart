@@ -297,6 +297,15 @@ class DeliveryChallan {
   bool get canSavePdf => approvalStatus == ApprovalStatus.approved;
   bool get deleteRequested => deleteRequestedByName != null;
 
+  /// 'Not billed' / 'Partly billed' for an approved challan with quantities
+  /// left to bill; null when all billed, void or not approved.
+  /// [billed]: billed quantity by challan line id.
+  String? billingLabel(Map<String, int> billed) {
+    if (isVoid || !canSavePdf) return null;
+    if (items.every((i) => (billed[i.id] ?? 0) >= i.qty)) return null;
+    return items.any((i) => (billed[i.id] ?? 0) > 0) ? 'Partly billed' : 'Not billed';
+  }
+
   /// Waiting for a manager / admin: an edit or a delete request.
   bool get awaitingReview => isPending || deleteRequested;
 
