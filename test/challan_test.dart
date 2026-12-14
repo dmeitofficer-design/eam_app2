@@ -135,4 +135,18 @@ void main() {
     expect(ChallanItem.fromJson(fpd.toJson()..['qty'] = 1).workstation?['brand'], 'HP');
     expect(const ChallanItem(description: 'x', workstation: {'type': 'Standard PC', 'spec': ''}).printedLines.last, 'Workstation: Standard PC');
   });
+
+  test('films count cartons, packets and loose pcs', () {
+    final full = ChallanItem.film(description: 'Dry Film', size: '11X14', cartons: 4);
+    expect(full.qty, 2000);
+    expect(full.printedQty, '04 Carton\n(20 Pkt)');
+    final retail = ChallanItem.film(description: 'Dry Film', packets: 2, pcs: 50);
+    expect(retail.qty, 250);
+    expect(retail.printedQty, '02 Pkt\n50 Pcs');
+    final mixed = ChallanItem.fromJson(ChallanItem.film(description: 'Dry Film', cartons: 1, packets: 2).toJson());
+    expect((mixed.cartons, mixed.pktQty, mixed.looseUnits), (1, 2, 0));
+    expect(mixed.printedQty, '01 Carton\n02 Pkt');
+    // Lines saved before packets were counted print as before.
+    expect(const ChallanItem(description: 'F', qty: 20, unit: 'Pkt', packQty: 4).printedQty, '20 Pkt\n04 Carton');
+  });
 }

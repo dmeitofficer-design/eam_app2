@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/data/models/user_profile.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/auth/presentation/confirm_logout.dart';
+import '../../features/bills/presentation/screens/company_settings_page.dart';
 import '../../features/clients/presentation/screens/machine_config_page.dart';
 import '../../features/config/data/repositories/config_repository.dart';
 import '../../features/config/presentation/bloc/config_bloc.dart';
@@ -107,11 +108,18 @@ class _SideMenu extends StatelessWidget {
     }
 
     final shortcuts = [
+      if (me.canUsePortal) _Entry(Icons.request_quote_rounded, 'Bills', () => go('/bills')),
       if (me.canSeeEngineers) _Entry(Icons.engineering_rounded, 'Engineers', () => go('/engineers')),
       if (me.isAdmin)
         _Entry(Icons.fact_check_rounded, 'Approvals', () => go('/approvals'), badge: awaiting),
       if (me.isAdmin) _Entry(Icons.manage_accounts_rounded, 'Users', () => go('/users')),
       if (me.isAdmin) _Entry(Icons.precision_manufacturing_rounded, 'Machine Library', openLibrary),
+      if (me.isAdmin)
+        _Entry(Icons.business_rounded, 'Company Settings', () {
+          HapticFeedback.selectionClick();
+          final nav = Navigator.of(context)..pop();
+          nav.push(MaterialPageRoute<void>(builder: (_) => const CompanySettingsPage()));
+        }, subtitle: 'Bank, signatory, VAT and AIT on bills',),
       _Entry(Icons.notifications_rounded, 'Notifications', () => go('/notifications'), badge: unread),
       if (me.canSeeTrash) _Entry(Icons.delete_outline_rounded, 'Trash', () => go('/trash')),
     ];

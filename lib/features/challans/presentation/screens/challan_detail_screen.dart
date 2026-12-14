@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/error_formatter.dart';
@@ -16,9 +17,11 @@ import '../../../../core/utils/feedback.dart';
 import '../../../approvals/presentation/approval_widgets.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
-import '../../data/challan_pdf.dart';
+import '../../../bills/data/repositories/bills_repository.dart';
+import '../../../bills/presentation/screens/bill_form_page.dart';
 import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
+import '../widgets/challan_preview.dart';
 import 'challan_form_page.dart';
 import 'challans_screen.dart';
 
@@ -36,6 +39,9 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
   String? _error;
   bool _busy = false;
 
+  /// Billed quantity per line id, and the bill numbers.
+  Map<String, Billed> _billed = const {};
+
   ChallansRepository get _repo => context.read<ChallansRepository>();
 
   @override
@@ -46,10 +52,13 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
 
   Future<void> _load() async {
     try {
+      final bills = context.read<BillsRepository>();
       final c = await _repo.getChallan(widget.challanId);
+      final billed = await bills.billed([c.id!]);
       if (mounted) {
         setState(() {
           _c = c;
+          _billed = billed;
           _error = null;
         });
       }
@@ -87,6 +96,15 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
     if (id != null && mounted) await _load();
   }
 
+  Future<void> _makeBill(DeliveryChallan c) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => BillFormPage(fromChallan: c)),
+    );
+    if (id == null || !mounted) return;
+    await context.push('/bills/$id');
+    if (mounted) await _load();
+  }
+
   Future<void> _savePdf() async {
     setState(() => _busy = true);
     try {
@@ -98,7 +116,7 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
         AppFeedback.warning(context, 'The PDF can be saved once ${c.challanNo} is approved.');
         return;
       }
-      final bytes = await buildChallanPdf(c);
+      final bytes = await context.read<BillsRepository>().challanPdf(c);
       final path = await FilePicker.saveFile(
         dialogTitle: 'Save challan',
         fileName: '${c.challanNo}_${c.clientName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf',
@@ -175,6 +193,10 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
     final me = auth is AuthAuthenticated ? auth.profile : null;
     final c = _c;
     final approver = me?.canApproveChallans ?? false;
+    final billNos = {for (final b in _billed.values) ...b.billNos.split(', ')}.join(', ');
+    final billed = billNos.isNotEmpty;
+    final leftToBill = c != null && c.canSavePdf && !c.isVoid &&
+        c.items.any((i) => i.qty > (_billed[i.id]?.qty ?? 0));
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
@@ -188,12 +210,20 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
                   icon: const Icon(Icons.picture_as_pdf_rounded),
                   onPressed: _busy ? null : _savePdf,
                 ),
-                if (!c.isVoid)
+                if (leftToBill)
+                  IconButton(
+                    tooltip: 'Make bill',
+                    icon: const Icon(Icons.request_quote_rounded),
+                    onPressed: _busy ? null : () => _makeBill(c),
+                  ),
+                if (!c.isVoid && !billed)
                   IconButton(
                     tooltip: 'Edit',
                     icon: const Icon(Icons.edit_rounded),
                     onPressed: _busy ? null : () => _edit(c),
                   ),
+                // A billed challan can't be voided or deleted (the database refuses).
+                if (!billed)
                 PopupMenuButton<String>(
                   enabled: !_busy,
                   onSelected: (v) => switch (v) {
@@ -223,6 +253,12 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
                         children: [
                           if (c.isVoid)
                             _Note(color: AppColors.textTertiary, text: 'Void: ${c.voidReason ?? ''}'),
+                          if (billed)
+                            _Note(
+                              color: AppColors.success,
+                              text: '${leftToBill ? 'Partly billed' : 'Billed'} on $billNos. '
+                                  'Void or delete the bill to edit this challan.',
+                            ),
                           if (c.deleteRequested)
                             _Note(
                               color: AppColors.error,
@@ -294,7 +330,7 @@ class _Note extends StatelessWidget {
       );
 }
 
-/// The challan laid out like the print.
+/// Number, status and who did what around the real PDF.
 class _Document extends StatelessWidget {
   const _Document({required this.challan});
   final DeliveryChallan challan;
@@ -304,17 +340,6 @@ class _Document extends StatelessWidget {
     final theme = Theme.of(context);
     final c = challan;
     final muted = theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary);
-    const gap = SizedBox(height: AppSpacing.sm);
-
-    Widget kv(String k, String? v) => v == null || v.trim().isEmpty
-        ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text.rich(TextSpan(children: [
-              TextSpan(text: '$k: ', style: muted),
-              TextSpan(text: v, style: theme.textTheme.bodyMedium),
-            ],),),
-          );
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -334,39 +359,8 @@ class _Document extends StatelessWidget {
           ),
           Text('${challanDate(c.date)}${c.fileNo == null ? '' : '  ·  File ${c.fileNo}'}', style: muted),
           const Divider(height: AppSpacing.lg),
-          if (c.toDept != null) Text(c.toDept!, style: theme.textTheme.bodySmall),
-          Text(c.clientName, style: theme.textTheme.titleMedium),
-          Text(c.clientAddress, style: theme.textTheme.bodyMedium),
-          gap,
-          kv('Final destination', c.deliveryAddress),
-          kv('Contact', [c.contactName, c.contactPhone].whereType<String>().join(', ')),
-          kv('Subject', c.subject),
-          for (final r in c.printedRefs) kv('Ref', r),
-          const Divider(height: AppSpacing.lg),
-          for (final (i, item) in c.items.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 28, child: Text((i + 1).toString().padLeft(2, '0'), style: muted)),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(item.printedLines.first, style: theme.textTheme.titleSmall),
-                        for (final l in item.printedLines.skip(1)) Text(l, style: theme.textTheme.bodySmall),
-                        if (item.warrantyMonths != null)
-                          Text('Warranty ${warrantyText(item.warrantyMonths!)}', style: theme.textTheme.bodySmall),
-                        if (item.remarks != null) Text(item.remarks!, style: muted),
-                      ],
-                    ),
-                  ),
-                  Text(item.printedQty, style: theme.textTheme.titleSmall),
-                ],
-              ),
-            ),
-          if (c.note != null) ...[const Divider(height: AppSpacing.lg), kv('Note', c.note)],
+          // The approver sees exactly what will print.
+          AspectRatio(aspectRatio: 1 / 1.414, child: ChallanPreview(draft: () => c)),
           const Divider(height: AppSpacing.lg),
           Text(
             [

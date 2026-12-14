@@ -45,6 +45,7 @@ class ChallanRef {
 
 class ChallanItem {
   const ChallanItem({
+    this.id,
     required this.description,
     this.brand,
     this.model,
@@ -58,8 +59,39 @@ class ChallanItem {
     this.packQty,
     this.packUnit = 'Carton',
     this.workstation,
+    this.pktQty,
   });
 
+  /// X-ray film packing: 1 carton = 5 packets, 1 packet = 100 pcs.
+  static const pktPerCarton = 5, pcsPerPkt = 100;
+
+  /// A film line counted in cartons + packets + pcs (qty = total pcs).
+  factory ChallanItem.film({
+    required String description,
+    String? brand,
+    String? model,
+    String? origin,
+    String? remarks,
+    String? size,
+    int cartons = 0,
+    int packets = 0,
+    int pcs = 0,
+  }) =>
+      ChallanItem(
+        description: description,
+        brand: brand,
+        model: model,
+        origin: origin,
+        remarks: remarks,
+        size: size,
+        qty: (cartons * pktPerCarton + packets) * pcsPerPkt + pcs,
+        unit: 'Pcs',
+        packQty: cartons > 0 ? cartons : null,
+        pktQty: packets,
+      );
+
+  /// Database id once saved (bills point at it); never sent back.
+  final String? id;
   final String description;
   final String? brand;
   final String? model;
@@ -81,7 +113,15 @@ class ChallanItem {
   /// model, serial, spec. Null when there is none.
   final Map<String, dynamic>? workstation;
 
+  /// Film packets beside the cartons; null on every other line.
+  final int? pktQty;
+
+  bool get isFilmCount => pktQty != null;
+  int get cartons => packQty ?? 0;
+  int get looseUnits => qty - (cartons * pktPerCarton + (pktQty ?? 0)) * pcsPerPkt;
+
   factory ChallanItem.fromJson(Map<String, dynamic> j) => ChallanItem(
+        id: j['id'] as String?,
         description: j['description'] as String,
         brand: j['brand'] as String?,
         model: j['model'] as String?,
@@ -95,6 +135,7 @@ class ChallanItem {
         packQty: (j['pack_qty'] as num?)?.toInt(),
         packUnit: j['pack_unit'] as String? ?? 'Carton',
         workstation: j['workstation'] as Map<String, dynamic>?,
+        pktQty: (j['pkt_qty'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -111,6 +152,7 @@ class ChallanItem {
         'pack_qty': packQty,
         'pack_unit': packUnit,
         'workstation': workstation,
+        'pkt_qty': pktQty,
       };
 
   /// The description cell: name, then model / brand / origin / serials on
@@ -138,8 +180,23 @@ class ChallanItem {
     ];
   }
 
-  /// "01 Set", or "20 Pkt" over "04 Carton".
-  String get printedQty => [
+  /// "01 Set", or "20 Pkt" over "04 Carton". Films: "04 Carton" over
+  /// "(20 Pkt)", or "02 Pkt" over "50 Pcs".
+  String get printedQty {
+    String n(int v) => v.toString().padLeft(2, '0');
+    if (isFilmCount) {
+      final p = pktQty!, pcs = looseUnits;
+      if (cartons > 0 && p == 0 && pcs == 0) return '${n(cartons)} Carton\n(${n(cartons * pktPerCarton)} Pkt)';
+      return [
+        if (cartons > 0) '${n(cartons)} Carton',
+        if (p > 0) '${n(p)} Pkt',
+        if (pcs > 0) '${n(pcs)} Pcs',
+      ].join('\n');
+    }
+    return _plainQty;
+  }
+
+  String get _plainQty => [
         '${qty.toString().padLeft(2, '0')} $unit',
         if (packQty != null) '${packQty.toString().padLeft(2, '0')} $packUnit',
       ].join('\n');
