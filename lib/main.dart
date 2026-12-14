@@ -30,6 +30,7 @@ import 'features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'features/engineers/presentation/bloc/engineers_bloc.dart'; 
 import 'features/config/presentation/bloc/config_bloc.dart'; 
 import 'features/purchases/data/repositories/purchases_repository.dart';
+import 'features/bills/data/repositories/bills_repository.dart';
 import 'features/challans/data/repositories/challans_repository.dart';
 import 'features/notifications/presentation/notifications_cubit.dart';
 
@@ -84,6 +85,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   late final NotificationsRepository _notificationsRepo = NotificationsRepository();
   late final PurchasesRepository _purchasesRepo = PurchasesRepository();
   late final ChallansRepository _challansRepo = ChallansRepository();
+  late final BillsRepository _billsRepo = BillsRepository();
 
   // 🌟 Removed inline cascade invocation to prevent race conditions during early navigation tree boots
   late final AuthBloc _authBloc = AuthBloc(authRepository: _authRepo); //[cite: 6]
@@ -129,6 +131,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
         RepositoryProvider<NotificationsRepository>.value(value: _notificationsRepo),
         RepositoryProvider<PurchasesRepository>.value(value: _purchasesRepo),
         RepositoryProvider<ChallansRepository>.value(value: _challansRepo),
+        RepositoryProvider<BillsRepository>.value(value: _billsRepo),
       ],
       child: MultiBlocProvider(
         providers: [

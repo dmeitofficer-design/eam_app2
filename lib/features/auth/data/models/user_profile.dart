@@ -85,6 +85,9 @@ class UserProfile extends Equatable {
   /// Changes apply at once; approves others' changes and delete requests.
   bool get canApproveChallans => isAdmin || role == AppRole.manager;
 
+  /// Records payments against bills (migration 029).
+  bool get canRecordPayments => canApproveChallans || role == AppRole.accountant;
+
   /// Creates and edits challans, but they wait for a manager / admin.
   bool get challanNeedsApproval => canUsePortal && !canApproveChallans;
 

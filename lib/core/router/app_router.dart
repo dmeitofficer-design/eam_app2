@@ -28,6 +28,9 @@ import '../../features/engineers/presentation/screens/engineers_screen.dart';
 import '../../features/purchases/data/models/purchase_bill.dart';
 import '../../features/purchases/presentation/screens/purchases_screen.dart';
 import '../../features/purchases/presentation/screens/purchase_bill_screen.dart';
+import '../../features/bills/data/models/bill.dart';
+import '../../features/bills/presentation/screens/bill_detail_screen.dart';
+import '../../features/bills/presentation/screens/bills_screen.dart';
 import '../../features/challans/data/models/delivery_challan.dart';
 import '../../features/challans/presentation/screens/challans_screen.dart';
 import '../../features/challans/presentation/screens/challan_detail_screen.dart';
@@ -75,7 +78,9 @@ GoRouter buildRouter(AuthBloc authBloc) {
             location.startsWith('/approvals');
         if (adminOnly && !auth.profile.isAdmin) return '/dashboard';
         if (location.startsWith('/trash') && !auth.profile.canSeeTrash) return '/dashboard';
-        if (location.startsWith('/challans') && !auth.profile.canUsePortal) return '/dashboard';
+        if ((location.startsWith('/challans') || location.startsWith('/bills')) && !auth.profile.canUsePortal) {
+          return '/dashboard';
+        }
         if (location.startsWith('/engineers') && !auth.profile.canSeeEngineers) {
           return '/dashboard';
         }
@@ -221,6 +226,24 @@ GoRouter buildRouter(AuthBloc authBloc) {
                 builder: (context, state) => ChallanDetailScreen(
                   challanId: state.pathParameters['challanId']!,
                   initial: state.extra is DeliveryChallan ? state.extra as DeliveryChallan : null,
+                ),
+              ),
+            ],
+          ),
+
+          GoRoute(
+            path: '/bills',
+            pageBuilder: (context, state) => _noTransition(
+              const BillsScreen(),
+              state.pageKey,
+            ),
+            routes: [
+              GoRoute(
+                path: ':billId',
+                parentNavigatorKey: _rootNavigatorKey,
+                builder: (context, state) => BillDetailScreen(
+                  billId: state.pathParameters['billId']!,
+                  initial: state.extra is Bill ? state.extra as Bill : null,
                 ),
               ),
             ],

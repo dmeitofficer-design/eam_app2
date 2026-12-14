@@ -149,7 +149,12 @@ then or now.
 
 Run `019_portal_role_values.sql` on its own, then `020_delivery_challans.sql`, `021_challan_fixes.sql`
 `022_challan_restore_rejected_edit.sql`, `023_challan_films_reset.sql`
-and `024_challan_workstation.sql` (FPD workstation kept on the item line)
+`024_challan_workstation.sql` (FPD workstation kept on the item line)
+`026_challan_film_packets.sql` (films counted as cartons + packets + pcs)
+`027_bills.sql` (bills against challans, INV numbers; billed challans are locked)
+`028_company_settings.sql` (bank, signatory, VAT/AIT defaults for bills; last prices)
+`029_bill_payments.sql` (payments against bills; paid bills can't be voided)
+and `030_letterhead.sql` (letterhead image for bills / challans, `letterheads` storage bucket)
 (a new enum value can't be used in the run that adds it). Then redeploy the
 `manage-users` Edge Function so admins can create managers and store keepers.
 

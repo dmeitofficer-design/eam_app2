@@ -23,7 +23,6 @@ import '../../data/repositories/challans_repository.dart';
 import '../widgets/challan_preview.dart';
 
 const _units = ['Pcs', 'Set', 'Nos', 'Unit', 'Box', 'Pair', 'Roll', 'Pkt', 'Carton'];
-const _packUnits = ['Carton', 'Box', 'Pkt'];
 const _filmSizes = ['8X10', '10X12', '11X14', '14X17'];
 const _warranties = [0, 3, 6, 12, 18, 24, 30, 36, 60];
 
@@ -50,11 +49,12 @@ class _ItemRow {
         qty = TextEditingController(text: '${i?.qty ?? 1}'),
         remarks = TextEditingController(text: i?.remarks ?? ''),
         size = TextEditingController(text: i?.size ?? ''),
-        packQty = TextEditingController(text: i?.packQty?.toString() ?? ''),
-        packUnit = i?.packUnit ?? 'Carton',
+        cartons = TextEditingController(text: _count(_filmCounts(i).$1)),
+        packets = TextEditingController(text: _count(_filmCounts(i).$2)),
+        pcs = TextEditingController(text: _count(_filmCounts(i).$3)),
         unit = i?.unit ?? 'Pcs',
         warranty = i?.warrantyMonths ?? 0,
-        film = (i?.size?.trim().isNotEmpty ?? false) || i?.packQty != null,
+        film = (i?.size?.trim().isNotEmpty ?? false) || i?.packQty != null || (i?.isFilmCount ?? false),
         hasWs = i?.workstation != null,
         wsType = i?.workstation?['type'] as String? ?? 'Standard PC',
         wsBrand = TextEditingController(text: i?.workstation?['brand'] as String? ?? ''),
@@ -62,8 +62,8 @@ class _ItemRow {
         wsSerial = TextEditingController(text: i?.workstation?['serial'] as String? ?? ''),
         wsSpec = TextEditingController(text: i?.workstation?['spec'] as String? ?? '');
 
-  final TextEditingController description, origin, serials, qty, remarks, size, packQty;
-  String brand, model, unit, packUnit;
+  final TextEditingController description, origin, serials, qty, remarks, size, cartons, packets, pcs;
+  String brand, model, unit;
   int warranty;
   bool keepWarranty = false;
 
@@ -75,23 +75,53 @@ class _ItemRow {
   String wsType;
   final TextEditingController wsBrand, wsModel, wsSerial, wsSpec;
 
-  int get qtyValue => int.tryParse(qty.text.trim()) ?? 0;
+  static String _count(int v) => v == 0 ? '' : '$v';
+
+  /// Cartons, packets, pcs of a saved film line. Lines saved before packets
+  /// were counted ("20 Pkt" in "04 Carton") become 4 cartons.
+  static (int, int, int) _filmCounts(ChallanItem? i) {
+    if (i == null) return (0, 0, 0);
+    if (i.isFilmCount) return (i.cartons, i.pktQty!, i.looseUnits);
+    if (i.packQty == null && (i.size?.trim().isEmpty ?? true)) return (0, 0, 0);
+    final c = i.unit == 'Pkt' ? i.cartons : 0;
+    return switch (i.unit) {
+      'Pkt' => (c, (i.qty - c * ChallanItem.pktPerCarton).clamp(0, i.qty), 0),
+      'Carton' => (i.qty, 0, 0),
+      _ => (0, 0, i.qty),
+    };
+  }
+
+  int _n(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+
+  /// Film: total pieces from cartons + packets + pcs.
+  int get qtyValue => film
+      ? (_n(cartons) * ChallanItem.pktPerCarton + _n(packets)) * ChallanItem.pcsPerPkt + _n(pcs)
+      : int.tryParse(qty.text.trim()) ?? 0;
   List<String> get serialList => [for (final s in serials.text.split(RegExp(r'[\n,]'))) if (s.trim().isNotEmpty) s.trim()];
 
-  ChallanItem toItem() => ChallanItem(
+  ChallanItem toItem() => film
+      ? ChallanItem.film(
+          description: description.text,
+          brand: brand,
+          model: model,
+          origin: origin.text,
+          remarks: remarks.text,
+          size: size.text,
+          cartons: _n(cartons),
+          packets: _n(packets),
+          pcs: _n(pcs),
+        )
+      : ChallanItem(
         description: description.text,
         brand: brand,
         model: model,
         origin: origin.text,
-        serials: film ? const [] : serialList,
+        serials: serialList,
         qty: qtyValue,
         unit: unit,
         warrantyMonths: warranty > 0 ? warranty : null,
         remarks: remarks.text,
-        size: film ? size.text : null,
-        packQty: film ? int.tryParse(packQty.text.trim()) : null,
-        packUnit: packUnit,
-        workstation: film || !hasWs
+        workstation: !hasWs
             ? null
             : {
                 'type': wsType,
@@ -103,7 +133,7 @@ class _ItemRow {
       );
 
   void dispose() {
-    for (final c in [description, origin, serials, qty, remarks, size, packQty, wsBrand, wsModel, wsSerial, wsSpec]) {
+    for (final c in [description, origin, serials, qty, remarks, size, cartons, packets, pcs, wsBrand, wsModel, wsSerial, wsSpec]) {
       c.dispose();
     }
   }
@@ -691,7 +721,6 @@ class _ItemEditor extends StatelessWidget {
             selected: {row.film},
             onSelectionChanged: (v) {
               row.film = v.first;
-              if (row.film && row.unit == 'Pcs') row.unit = 'Pkt';
               onChanged();
             },
           ),
@@ -744,6 +773,7 @@ class _ItemEditor extends StatelessWidget {
         gap,
         Row(
           children: [
+            if (!row.film) ...[
             SizedBox(
               width: 80,
               child: TextField(
@@ -769,6 +799,7 @@ class _ItemEditor extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
+            ],
             Expanded(
               flex: 2,
               child: DropdownButtonFormField<int>(
@@ -787,7 +818,7 @@ class _ItemEditor extends StatelessWidget {
             ),
           ],
         ),
-        // Films: "11X14", 20 Pkt in 04 Carton. Both optional.
+        // Films: size, then cartons / packets / pcs.
         if (row.film) ...[
         gap,
         Row(
@@ -808,32 +839,51 @@ class _ItemEditor extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            SizedBox(
-              width: 80,
+          ],
+        ),
+        gap,
+        // 1 carton = 5 packets, 1 packet = 100 pcs; retail lines use packets / pcs.
+        Row(
+          children: [
+            Expanded(
               child: TextField(
-                controller: row.packQty,
+                controller: row.cartons,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) => onChanged(),
-                decoration: const InputDecoration(labelText: 'Also'),
+                decoration: const InputDecoration(labelText: 'Cartons'),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _packUnits.contains(row.packUnit) ? row.packUnit : 'Carton',
-                decoration: const InputDecoration(labelText: 'Packed in'),
-                items: [for (final u in _packUnits) DropdownMenuItem(value: u, child: Text(u))],
-                onChanged: (v) {
-                  row.packUnit = v ?? 'Carton';
-                  onChanged();
-                },
+              child: TextField(
+                controller: row.packets,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => onChanged(),
+                decoration: const InputDecoration(labelText: 'Packets'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: TextField(
+                controller: row.pcs,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => onChanged(),
+                decoration: const InputDecoration(labelText: 'Pcs'),
               ),
             ),
           ],
         ),
+        if (row.qtyValue > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Prints: ${row.toItem().printedQty.replaceAll('\n', ' + ')}  ·  ${row.qtyValue} pcs in all',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         ],
         if (row.model.trim().isNotEmpty)
           Material(

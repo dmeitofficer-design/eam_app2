@@ -8,14 +8,13 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import '../../bills/data/letterhead.dart';
 import 'models/delivery_challan.dart';
 
 // shortcut: standard Helvetica has no Bangla glyphs; embed a TTF if Bangla names appear.
-Future<Uint8List> buildChallanPdf(DeliveryChallan c, {double topMargin = 0}) async {
+Future<Uint8List> buildChallanPdf(DeliveryChallan c, {Letterhead? letterhead}) async {
   final doc = PdfDocument();
-  doc.pageSettings
-    ..size = PdfPageSize.a4
-    ..margins.all = 36;
+  setUpPage(doc, letterhead);
   final page = doc.pages.add();
   final g = page.graphics;
   final width = page.getClientSize().width;
@@ -26,7 +25,7 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {double topMargin = 0}) asy
   final title = PdfStandardFont(PdfFontFamily.helvetica, 16, style: PdfFontStyle.bold);
   final black = PdfSolidBrush(PdfColor(0, 0, 0));
 
-  var y = topMargin;
+  var y = 0.0;
 
   /// Draws wrapped text across [w] from [x]; returns the height used.
   double text(String s, PdfFont font, {double x = 0, double? w, PdfTextAlignment align = PdfTextAlignment.left}) {
@@ -139,7 +138,7 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {double topMargin = 0}) asy
     }
   }
 
-  final bytes = Uint8List.fromList(await doc.save());
+  final bytes = await doc.save();
   doc.dispose();
-  return bytes;
+  return addLetterhead(bytes, letterhead);
 }
