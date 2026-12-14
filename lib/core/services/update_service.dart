@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -85,60 +86,59 @@ class UpdateService {
   static bool get isMsix =>
       !kIsWeb && Platform.isWindows && Platform.resolvedExecutable.toLowerCase().contains(r'\windowsapps\');
 
-  /// The MSIX sits beside the zip in the same release; the installed app
-  /// takes it so Windows' installer updates the one copy.
+  /// The release's `download_url` is the zip (older installs unpack it);
+  /// this app takes the MSIX or the setup from the same release instead.
   @visibleForTesting
   static String windowsDownload(String url, {required bool packaged}) =>
-      packaged ? url.replaceFirst(RegExp(r'[^/]+\.zip$'), 'ClientManager.msix') : url;
+      url.replaceFirst(RegExp(r'[^/]+\.zip$'), packaged ? 'ClientManager.msix' : 'ClientManager-Setup.exe');
 
-  /// Windows: a PowerShell window downloads the zip, waits for this app to
-  /// close, unpacks it over this app's own folder and starts it again, so
-  /// each update replaces the old copy instead of leaving another folder.
-  /// False when the folder can't be written (e.g. Program Files): the caller
-  /// falls back to the browser download.
-  static Future<bool> installWindowsUpdate(String url) async {
-    final exe = Platform.resolvedExecutable;
-    final dir = File(exe).parent.path;
-    try {
-      final probe = File('$dir${Platform.pathSeparator}.update_probe');
-      await probe.writeAsString('x');
-      await probe.delete();
-    } catch (_) {
-      return false;
-    }
-    final script = File('${Directory.systemTemp.path}${Platform.pathSeparator}dme-cm-update.ps1');
-    await script.writeAsString(windowsUpdateScript(url: url, dir: dir, exe: exe, pid: pid));
-    await Process.start(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script.path],
-      mode: ProcessStartMode.detached,
+  /// The setup's silent switches (see windows/installer/client_manager.iss):
+  /// it closes this app, installs over it and starts the new version.
+  static const silentSetup = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'];
+
+  /// Windows: downloads [url] here, with [onProgress] 0-1. A setup runs
+  /// silently and this app exits; an MSIX opens in Windows' App Installer,
+  /// which updates the installed package.
+  static Future<void> installWindowsUpdate(String url, void Function(double) onProgress) async {
+    final file = await download(
+      url,
+      File('${Directory.systemTemp.path}${Platform.pathSeparator}${Uri.parse(url).pathSegments.last}'),
+      onProgress,
     );
+    if (isMsix) {
+      if (!await launchUrl(Uri.file(file.path))) throw Exception('App Installer did not open');
+      return;
+    }
+    await Process.start(file.path, silentSetup, mode: ProcessStartMode.detached);
     exit(0);
   }
 
+  /// Streams [url] into [target]; a cut-off download fails instead of
+  /// leaving a broken installer.
+  // shortcut: no checksum (HTTPS from GitHub only); add a SHA-256 in app_versions if files come from elsewhere.
   @visibleForTesting
-  static String windowsUpdateScript({required String url, required String dir, required String exe, required int pid}) {
-    String q(String s) => "'${s.replaceAll("'", "''")}'";
-    return '''
-\$ErrorActionPreference = 'Stop'
-\$Host.UI.RawUI.WindowTitle = 'Updating Client Manager'
-\$zip = Join-Path \$env:TEMP 'dme-cm-update.zip'
-try {
-  Write-Host 'Downloading the update...'
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  Invoke-WebRequest -Uri ${q(url)} -OutFile \$zip -UseBasicParsing
-  Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
-  Write-Host 'Installing...'
-  Expand-Archive -Path \$zip -DestinationPath ${q(dir)} -Force
-  Remove-Item \$zip -ErrorAction SilentlyContinue
-  Start-Process -FilePath ${q(exe)}
-} catch {
-  Write-Host "Update failed: \$_" -ForegroundColor Red
-  Write-Host 'Your current version was kept. Open the app and try again.'
-  Read-Host 'Press Enter to close'
-  Start-Process -FilePath ${q(exe)}
-}
-''';
+  static Future<File> download(String url, File target, void Function(double) onProgress) async {
+    final client = http.Client();
+    try {
+      final res = await client.send(http.Request('GET', Uri.parse(url)));
+      if (res.statusCode != 200) throw HttpException('Download failed (HTTP ${res.statusCode})');
+      final total = res.contentLength ?? 0;
+      var got = 0;
+      final sink = target.openWrite();
+      try {
+        await for (final chunk in res.stream) {
+          sink.add(chunk);
+          got += chunk.length;
+          if (total > 0) onProgress(got / total);
+        }
+      } finally {
+        await sink.close();
+      }
+      if (total > 0 && got != total) throw const HttpException('The download was cut off; try again.');
+      return target;
+    } finally {
+      client.close();
+    }
   }
 
   static Future<void> launchUpdateUrl(String url) async {

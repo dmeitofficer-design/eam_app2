@@ -181,6 +181,16 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/DME-CM-windows.zip
 
+      # ClientManager-Setup.exe: per-user install the app updates by running
+      # the next setup silently (windows/installer/client_manager.iss).
+      - name: Package as Setup.exe
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=${{ needs.version.outputs.name }}" windows/installer/client_manager.iss
+          if (-not (Test-Path dist/ClientManager-Setup.exe)) { Write-Error 'Setup was not created'; exit 1 }
+
       # Installed "Client Manager" app: one copy, updates in place. Signed with
       # our own certificate; each PC trusts ClientManager.cer once.
       - name: Package as MSIX
@@ -204,6 +214,7 @@ jobs:
           name: windows
           path: |
             dist/DME-CM-windows.zip
+            dist/ClientManager-Setup.exe
             dist/ClientManager.msix
             dist/ClientManager.cer
           if-no-files-found: error
@@ -226,6 +237,7 @@ jobs:
           files: |
             dist/DME-CM.apk
             dist/DME-CM-windows.zip
+            dist/ClientManager-Setup.exe
             dist/ClientManager.msix
             dist/ClientManager.cer
 

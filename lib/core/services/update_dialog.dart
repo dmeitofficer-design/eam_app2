@@ -8,7 +8,8 @@ import '../theme/app_theme.dart';
 import 'update_service.dart';
 
 /// "Update available" dialog. On Android it downloads the APK inside the app
-/// and opens the system installer; elsewhere it opens the download link.
+/// and opens the system installer; on Windows it downloads the setup (or the
+/// MSIX) and runs it; elsewhere it opens the download link.
 class UpdateDialog extends StatefulWidget {
   const UpdateDialog({super.key, required this.info});
 
@@ -38,7 +39,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
   String? _error;
 
   bool get _inAppInstall =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.windows);
 
   @override
   void dispose() {
@@ -47,16 +49,31 @@ class _UpdateDialogState extends State<UpdateDialog> {
   }
 
   Future<void> _start() async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows && !UpdateService.isMsix) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       setState(() {
         _progress = 0;
-        _status = 'Closing to install the update… it will reopen by itself.';
+        _status = 'Downloading…';
         _error = null;
       });
-      // Returns only when the folder can't be written; then use the browser.
-      if (await UpdateService.installWindowsUpdate(widget.info.downloadUrl)) return;
-      _fail("Can't update this folder. Download the new version in the browser instead.");
-      await UpdateService.launchUpdateUrl(widget.info.downloadUrl);
+      try {
+        await UpdateService.installWindowsUpdate(widget.info.downloadUrl, (p) {
+          if (mounted) {
+            setState(() {
+              _progress = p;
+              _status = 'Downloading… ${(p * 100).toStringAsFixed(0)}%';
+            });
+          }
+        });
+        // Only the MSIX gets here; a setup closes this app.
+        if (mounted) {
+          setState(() {
+            _progress = 1;
+            _status = 'Opening the installer… Click "Update" to finish.';
+          });
+        }
+      } catch (e) {
+        _fail('Update failed: $e');
+      }
       return;
     }
     if (!_inAppInstall) {
