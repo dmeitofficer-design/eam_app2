@@ -6,8 +6,11 @@ they start:
 
 - **Android**: tapping **Update Now** downloads the APK inside the app and
   opens the system installer. The user taps **Update** once.
-- **Windows**: **Update Now** opens the download of `DME-CM-windows.zip`;
-  extract it over the old app folder.
+- **Windows**: **Update Now** downloads the update inside the app. An app
+  installed with `ClientManager-Setup.exe` (the recommended download) runs
+  the new setup silently and reopens; one installed from the MSIX opens it
+  in App Installer (click **Update**). The zip is kept for versions before
+  1.1.17, which still update from it.
 
 ## Release
 
