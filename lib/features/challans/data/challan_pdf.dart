@@ -116,11 +116,12 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {Letterhead? letterhead}) a
   if (c.note != null && c.note!.trim().isNotEmpty) line('Note: ${c.note!.trim()}', body);
   if (c.isVoid && c.voidReason != null) line('Void: ${c.voidReason}', bold);
 
-  // Signatures at the bottom of the last page.
-  if (y > pageHeight - 70) {
+  // Signatures at the bottom of the last page: the line with the label and
+  // name under it, and blank room above it to sign by hand.
+  final sy = pageHeight - 32;
+  if (y > sy - signRoom) {
     last = doc.pages.add();
   }
-  final sy = pageHeight - 40;
   final col = width / 3;
   final pen = PdfPen(PdfColor(0, 0, 0), width: 0.7);
   for (final (i, label) in ['Receiver', 'Prepared By', 'Store Keeper'].indexed) {
@@ -133,7 +134,7 @@ Future<Uint8List> buildChallanPdf(DeliveryChallan c, {Letterhead? letterhead}) a
     if (i == 1 && c.createdByName != null) {
       last.graphics.drawString(c.createdByName!, body,
           brush: black,
-          bounds: Rect.fromLTWH(x, sy - 14, col - 24, 14),
+          bounds: Rect.fromLTWH(x, sy + 17, col - 24, 14),
           format: PdfStringFormat(alignment: PdfTextAlignment.center),);
     }
   }

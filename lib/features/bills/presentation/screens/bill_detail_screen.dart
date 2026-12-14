@@ -5,12 +5,13 @@
 
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import '../../../../core/widgets/a4_box.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
@@ -87,26 +88,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (id != null && mounted) await _load();
   }
 
-  Future<void> _savePdf() async {
+  Future<void> _print() async {
     setState(() => _busy = true);
     try {
       final b = await _repo.getBill(widget.billId);
       if (!mounted) return;
       setState(() => _b = b);
       if (!b.canSavePdf) {
-        AppFeedback.warning(context, 'The PDF can be saved once ${b.billNo} is approved.');
+        AppFeedback.warning(context, '${b.billNo} can be printed once it is approved.');
         return;
       }
-      final path = await FilePicker.saveFile(
-        dialogTitle: 'Save bill',
-        fileName: '${b.billNo}_${b.clientName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf',
-        type: FileType.custom,
-        allowedExtensions: const ['pdf'],
-        bytes: await _repo.billPdf(b),
+      final bytes = await _repo.billPdf(b);
+      // The system print dialog; its printer list also offers saving as PDF.
+      await Printing.layoutPdf(
+        name: '${b.billNo}_${b.clientName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}',
+        onLayout: (_) async => bytes,
       );
-      if (path != null && mounted) AppFeedback.success(context, 'Saved ${b.billNo}.pdf');
     } catch (e) {
-      if (mounted) AppFeedback.error(context, 'Could not save the PDF: ${ErrorFormatter.format(e)}');
+      if (mounted) AppFeedback.error(context, 'Could not print: ${ErrorFormatter.format(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -194,9 +193,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ? null
             : [
                 IconButton(
-                  tooltip: 'Save as PDF',
-                  icon: const Icon(Icons.picture_as_pdf_rounded),
-                  onPressed: _busy ? null : _savePdf,
+                  tooltip: 'Print',
+                  icon: const Icon(Icons.print_rounded),
+                  onPressed: _busy ? null : _print,
                 ),
                 if (!b.isVoid)
                   IconButton(
@@ -277,7 +276,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                 ),
                                 Text('${billDate(b.date)}  ·  ${b.clientName}', style: muted),
                                 const Divider(height: AppSpacing.lg),
-                                AspectRatio(aspectRatio: 1 / 1.414, child: BillPdfView(bill: b)),
+                                A4Box(child: BillPdfView(bill: b)),
                                 const Divider(height: AppSpacing.lg),
                                 Text(
                                   [

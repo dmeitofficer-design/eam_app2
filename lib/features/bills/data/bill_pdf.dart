@@ -190,8 +190,11 @@ Future<Uint8List> buildBillPdf(Bill b, {CompanySettings? settings, Letterhead? l
   }
   draw(bank, w: width * 0.75);
 
-  // Signatures at the bottom of the last page.
+  // Signatures at the bottom of the last page, blank above the line to sign by hand.
   final sy = pageHeight - 58;
+  if (y > sy - signRoom) {
+    page = doc.pages.add();
+  }
   final col = width / 2 - 20;
   final pen = PdfPen(PdfColor(0, 0, 0), width: 0.7);
   final g = page.graphics;
