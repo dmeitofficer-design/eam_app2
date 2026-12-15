@@ -10,6 +10,7 @@ import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart'; 
 import 'core/router/app_router.dart';
+import 'core/desktop/desktop_tray.dart';
 
 // Repositories
 import 'features/auth/data/repositories/auth_repository.dart'; 
@@ -33,6 +34,7 @@ import 'features/purchases/data/repositories/purchases_repository.dart';
 import 'features/bills/data/repositories/bills_repository.dart';
 import 'features/challans/data/repositories/challans_repository.dart';
 import 'features/notifications/presentation/notifications_cubit.dart';
+import 'features/notifications/presentation/push_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized(); //[cite: 6]
@@ -56,6 +58,7 @@ Future<void> main() async {
   // Initialize the theme state from local disk storage 
   await ThemeController.init(); //[cite: 6]
   await OfflineCache.init();
+  await DesktopTray.instance.init();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -92,12 +95,22 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
 
   late final _router = buildRouter(_authBloc); //[cite: 6]
 
+  late final _push = PushNotifications(
+    authBloc: _authBloc,
+    repository: _notificationsRepo,
+    open: (link) {
+      DesktopTray.instance.show();
+      _router.push(link);
+    },
+  );
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // 🌟 Safely kick off token validation sequence after initial layout evaluation context is established
     _authBloc.add(AuthStarted());
+    _push.init();
   }
 
   @override
@@ -112,6 +125,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _push.dispose();
     _authBloc.close(); //[cite: 6]
     super.dispose(); //[cite: 6]
   }
@@ -132,6 +146,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
         RepositoryProvider<PurchasesRepository>.value(value: _purchasesRepo),
         RepositoryProvider<ChallansRepository>.value(value: _challansRepo),
         RepositoryProvider<BillsRepository>.value(value: _billsRepo),
+        RepositoryProvider<PushNotifications>.value(value: _push),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -142,6 +157,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
               repository: _notificationsRepo,
               approvals: _approvalsRepo,
               authBloc: _authBloc,
+              onArrived: _push.show,
             ),
           ),
           BlocProvider<DashboardBloc>(

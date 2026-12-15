@@ -175,3 +175,41 @@ and `030_letterhead.sql` (letterhead image for bills / challans, `letterheads` s
   only super admins delete them for good.
 - Tests: `supabase test db --linked` runs `tests/020_delivery_challans_test.sql`.
 
+
+## Push notifications
+
+Run `031_push_notifications.sql`. From then on every inbox notification also
+pops up as a system notification in the open app (Windows, Android, web), and
+managers / admins get a reminder at 10:00 and 16:00 while challans, bills or
+delete requests still wait for approval. The Windows app starts with Windows
+and keeps running in the tray when its window is closed.
+
+Android phones also get pushes while the app is closed, after this one-time
+setup (until then, they only notify while the app is open):
+
+1. **Firebase project** (free): [console.firebase.google.com](https://console.firebase.google.com)
+   → Add project → add an **Android app** with package name
+   `com.example.eam_platform`. From its `google-services.json` add to `.env`
+   (and to the `ENV_FILE` GitHub secret), then build a new release:
+   ```
+   FIREBASE_APP_ID=<client.client_info.mobilesdk_app_id>
+   FIREBASE_API_KEY=<client.api_key.current_key>
+   FIREBASE_SENDER_ID=<project_info.project_number>
+   FIREBASE_PROJECT_ID=<project_info.project_id>
+   ```
+2. **Service account**: Firebase → Project settings → Service accounts →
+   Generate new private key (a JSON file; keep it secret).
+3. **Deploy the `push` Edge Function** without JWT verification, with its secrets:
+   ```
+   supabase functions deploy push --no-verify-jwt
+   supabase secrets set PUSH_SECRET=<long random text> FCM_SERVICE_ACCOUNT="$(cat service-account.json)"
+   ```
+4. **Tell the database where to send pushes** (SQL editor, once):
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/push', 'push_url');
+   select vault.create_secret('<the same long random text>', 'push_secret');
+   ```
+
+- Phones register when someone signs in and are removed on sign-out.
+- Tests: `deno test supabase/functions/push/` and
+  `supabase test db --linked` (`tests/031_push_notifications_test.sql`).

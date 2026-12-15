@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 import '../../approvals/data/repositories/approvals_repository.dart';
 import '../../auth/data/models/user_profile.dart';
 import '../../auth/presentation/bloc/auth_bloc.dart';
@@ -25,13 +26,19 @@ class NotificationsState extends Equatable {
   List<Object?> get props => [items, awaitingReview];
 }
 
-/// Polls the inbox while someone is signed in, so badges stay current
-/// without a realtime connection.
+/// Unread items not seen before. None on the first load ([seen] is null):
+/// that is the backlog, already shown by the badge.
+List<AppNotification> newArrivals(Set<String>? seen, List<AppNotification> items) =>
+    seen == null ? const [] : [for (final n in items) if (!n.isRead && !seen.contains(n.id)) n];
+
+/// Keeps the inbox current while someone is signed in: Realtime refreshes it
+/// the moment a row arrives, polling covers a dropped connection.
 class NotificationsCubit extends Cubit<NotificationsState> {
   NotificationsCubit({
     required NotificationsRepository repository,
     required ApprovalsRepository approvals,
     required AuthBloc authBloc,
+    this.onArrived,
   })  : _repo = repository,
         _approvals = approvals,
         super(const NotificationsState()) {
@@ -41,10 +48,15 @@ class NotificationsCubit extends Cubit<NotificationsState> {
 
   static const _pollInterval = Duration(seconds: 30);
 
+  /// New inbox items since the last refresh, e.g. to raise system notifications.
+  final void Function(List<AppNotification> items)? onArrived;
+
   final NotificationsRepository _repo;
   final ApprovalsRepository _approvals;
   late final StreamSubscription<AuthState> _authSub;
   Timer? _timer;
+  RealtimeChannel? _channel;
+  Set<String>? _seen;
   UserProfile? _profile;
 
   void _onAuth(AuthState auth) {
@@ -52,12 +64,21 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     if (profile?.id == _profile?.id && profile?.role == _profile?.role) return;
     _profile = profile;
     _timer?.cancel();
+    _unwatch();
+    _seen = null;
     if (profile == null) {
       emit(const NotificationsState());
       return;
     }
     refresh();
     _timer = Timer.periodic(_pollInterval, (_) => refresh());
+    _channel = _repo.watchInserts(profile.id, refresh);
+  }
+
+  void _unwatch() {
+    final channel = _channel;
+    _channel = null;
+    if (channel != null) _repo.unwatch(channel).ignore();
   }
 
   Future<void> refresh() async {
@@ -65,6 +86,12 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     if (profile == null) return;
     try {
       final items = await _repo.fetchRecent();
+      if (_profile?.id != profile.id) return;
+      // No await between reading and updating _seen, so overlapping
+      // refreshes (Realtime + poll) never report the same item twice.
+      final fresh = newArrivals(_seen, items);
+      _seen = {...?_seen, ...items.map((n) => n.id)};
+      if (fresh.isNotEmpty) onArrived?.call(fresh);
       final awaiting = profile.isAdmin
           ? await _approvals.countAwaitingReview(superAdmin: profile.isSuperAdmin)
           : 0;
@@ -112,6 +139,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   @override
   Future<void> close() {
     _timer?.cancel();
+    _unwatch();
     _authSub.cancel();
     return super.close();
   }

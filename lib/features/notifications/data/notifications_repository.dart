@@ -70,6 +70,31 @@ class NotificationsRepository {
         .eq('is_read', false);
   }
 
+  /// Calls [onInsert] as soon as a row for [userId] is created (Realtime).
+  RealtimeChannel watchInserts(String userId, void Function() onInsert) => _client
+      .channel('inbox-$userId')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: _table,
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'user_id',
+          value: userId,
+        ),
+        callback: (_) => onInsert(),
+      )
+      .subscribe();
+
+  Future<void> unwatch(RealtimeChannel channel) => _client.removeChannel(channel);
+
+  /// Android push (FCM) token of this device, for pushes while the app is closed.
+  Future<void> registerPushToken(String token) =>
+      _client.rpc('register_push_token', params: {'p_token': token});
+
+  Future<void> unregisterPushToken(String token) =>
+      _client.rpc('unregister_push_token', params: {'p_token': token});
+
   Future<void> clearAll() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return;
