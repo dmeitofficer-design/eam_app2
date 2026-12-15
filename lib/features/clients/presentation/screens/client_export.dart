@@ -22,6 +22,7 @@ String _joinUnique(Iterable<String> xs) =>
     xs.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().join('; ');
 
 enum ExportColumn {
+  code('Client ID', true),
   name('Name', true),
   facilityType('Facility type', true),
   genre('Genre', true),
@@ -49,6 +50,7 @@ enum ExportColumn {
       this == serials || this == warrantyExpired;
 
   Object value(HospitalClient c, List<MachineRow> ms) => switch (this) {
+        code => c.clientCode,
         name => c.name,
         facilityType => c.facilityType.label,
         genre => c.genre,
@@ -105,10 +107,120 @@ Uint8List buildXlsx(List<List<Object>> rows) {
   }
 }
 
+/// The office "User List" sheet: one row per machine, grouped under a band
+/// per machine type, in the same columns as the hand-kept list.
+const userListHeader = [
+  'Sl', 'Client ID', 'Customer Name', 'Address', 'Thana/Upazilla', 'District',
+  'Qty.', 'Genre', 'Brand', 'Model', 'Install',
+];
+const _userListWidths = [5.5, 9.5, 50.0, 64.0, 17.0, 12.5, 6.0, 13.0, 13.7, 15.8, 8.9];
+
+/// Band titles as written in the hand-kept list; other types use their name.
+const _sectionTitles = {
+  'X-ray': 'X-ray Systems',
+  'FPD': 'FPD',
+  'OPG': 'Orthopantomogram Systems (OPG)',
+  'Ultrasonogram': 'Ultrasound Systems (USG)',
+  'Printer': 'Dry Digital Imager (Printer)',
+};
+
+/// Header, then per machine type a one-cell band row and its machines
+/// (oldest install first). Clients without machines come last.
+List<List<Object>> buildUserListRows(
+  List<HospitalClient> clients,
+  Map<String, List<MachineRow>> machinesByClient,
+) {
+  final byType = <String, List<(HospitalClient, MachineRow)>>{};
+  final bare = <HospitalClient>[];
+  for (final c in clients) {
+    final ms = machinesByClient[c.id] ?? const [];
+    if (ms.isEmpty) bare.add(c);
+    for (final m in ms) {
+      (byType[m.machineType] ??= []).add((c, m));
+    }
+  }
+  final order = [..._sectionTitles.keys, ...(byType.keys.toList()..sort())];
+  final rows = <List<Object>>[userListHeader];
+  var sl = 0;
+  for (final type in order.toSet()) {
+    final items = byType[type];
+    if (items == null) continue;
+    items.sort((a, b) => a.$2.installationDate.compareTo(b.$2.installationDate));
+    rows.add([_sectionTitles[type] ?? type]);
+    for (final (c, m) in items) {
+      rows.add([++sl, c.clientCode, c.name, c.address, '', c.district, '',
+          m.machineType, m.brand, m.model, m.installationDate.year,]);
+    }
+  }
+  if (bare.isNotEmpty) {
+    rows.add(['No machines installed']);
+    for (final c in bare) {
+      rows.add([++sl, c.clientCode, c.name, c.address, '', c.district, '', '', '', '', '']);
+    }
+  }
+  return rows;
+}
+
+/// [rows] from [buildUserListRows], styled like the hand-kept list.
+Uint8List buildUserListXlsx(List<List<Object>> rows) {
+  final book = xlsio.Workbook();
+  try {
+    final sheet = book.worksheets[0]..name = 'User List';
+    final cols = userListHeader.length;
+    for (var c = 0; c < cols; c++) {
+      sheet.getRangeByIndex(1, c + 1).columnWidth = _userListWidths[c];
+    }
+    for (var r = 0; r < rows.length; r++) {
+      final row = rows[r];
+      final line = sheet.getRangeByIndex(r + 1, 1, r + 1, cols);
+      final style = line.cellStyle
+        ..fontName = 'Tahoma'
+        ..fontSize = 10
+        ..vAlign = xlsio.VAlignType.center;
+      for (var c = 0; c < row.length; c++) {
+        final cell = sheet.getRangeByIndex(r + 1, c + 1);
+        final v = row[c];
+        v is num ? cell.setNumber(v.toDouble()) : cell.setText(v.toString());
+      }
+      if (row.length == 1) {
+        // Machine-type band.
+        line.merge();
+        style
+          ..bold = true
+          ..backColor = '#FFF2CC'
+          ..borders.top.lineStyle = xlsio.LineStyle.medium
+          ..borders.bottom.lineStyle = xlsio.LineStyle.medium;
+        continue;
+      }
+      style.borders.all.lineStyle = xlsio.LineStyle.thin;
+      if (r == 0) {
+        style
+          ..bold = true
+          ..fontSize = 9
+          ..backColor = '#BFBFBF';
+      } else {
+        style
+          ..hAlign = xlsio.HAlignType.center
+          ..wrapText = true;
+        // Name and address read better left-aligned.
+        sheet.getRangeByIndex(r + 1, 3, r + 1, 4).cellStyle.hAlign = xlsio.HAlignType.left;
+      }
+    }
+    sheet.getRangeByName('A2').freezePanes();
+    sheet.autoFilters.filterRange = sheet.getRangeByIndex(1, 1, rows.length, cols);
+    return Uint8List.fromList(book.saveAsStream());
+  } finally {
+    book.dispose();
+  }
+}
+
 /// Columns picked last time, kept for the session.
 Set<ExportColumn> _lastColumns = {
   for (final c in ExportColumn.values) if (c.onByDefault) c,
 };
+
+/// The User List layout is the default; custom columns stay one tap away.
+bool _lastUserList = true;
 
 /// The design's teal download button and XLS badge colors.
 const _teal = Color(0xFF4ADBB8);
@@ -156,22 +268,26 @@ class _ExportDialog extends StatefulWidget {
 
 class _ExportDialogState extends State<_ExportDialog> {
   final _picked = {..._lastColumns};
+  bool _userList = _lastUserList;
   bool _busy = false;
 
   Future<void> _download() async {
     setState(() => _busy = true);
     _lastColumns = {..._picked};
+    _lastUserList = _userList;
     final columns = ExportColumn.values.where(_picked.contains).toList();
     try {
       final clients = await widget.loadClients();
-      final machines = columns.any((c) => c.isMachine)
+      final machines = _userList || columns.any((c) => c.isMachine)
           ? await widget.loadMachines()
           : const <MachineRow>[];
       final byClient = <String, List<MachineRow>>{};
       for (final m in machines) {
         (byClient[m.hospitalId] ??= []).add(m);
       }
-      final bytes = buildXlsx(buildExportRows(clients, byClient, columns));
+      final bytes = _userList
+          ? buildUserListXlsx(buildUserListRows(clients, byClient))
+          : buildXlsx(buildExportRows(clients, byClient, columns));
       final path = await FilePicker.saveFile(
         dialogTitle: 'Save client list',
         fileName: 'clients_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.xlsx',
@@ -245,7 +361,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   Widget build(BuildContext context) {
     final clientCols = ExportColumn.values.where((c) => !c.isMachine).toList();
     final machineCols = ExportColumn.values.where((c) => c.isMachine).toList();
-    final canDownload = !_busy && _picked.isNotEmpty && widget.count > 0;
+    final canDownload = !_busy && (_userList || _picked.isNotEmpty) && widget.count > 0;
 
     return DesignModalCard(
       maxWidth: 460,
@@ -282,16 +398,37 @@ class _ExportDialogState extends State<_ExportDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _section('Client', clientCols),
-                    const SizedBox(height: 22),
-                    _section('Machine', machineCols),
+                    const DesignSectionTitle('Format'),
+                    const SizedBox(height: 6),
+                    for (final (userList, label) in [
+                      (true, 'User List (by machine type)'),
+                      (false, 'Custom columns'),
+                    ])
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _Check(
+                          label: label,
+                          checked: _userList == userList,
+                          onTap: () {
+                            if (_busy) return;
+                            HapticFeedback.selectionClick();
+                            setState(() => _userList = userList);
+                          },
+                        ),
+                      ),
+                    if (!_userList) ...[
+                      const SizedBox(height: 22),
+                      _section('Client', clientCols),
+                      const SizedBox(height: 22),
+                      _section('Machine', machineCols),
+                    ],
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 22),
             DesignButton(
-              label: _picked.isEmpty ? 'Pick at least one column' : 'Download List',
+              label: !_userList && _picked.isEmpty ? 'Pick at least one column' : 'Download List',
               icon: Icons.download_rounded,
               color: _teal,
               height: 56,
