@@ -13,6 +13,16 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// ── FIREBASE (pushes while the app is closed) ─────────────────
+// Read from .env (FIREBASE_APP_ID, FIREBASE_API_KEY, FIREBASE_SENDER_ID,
+// FIREBASE_PROJECT_ID) instead of google-services.json, so the APK builds
+// without them; it then only notifies while the app is running.
+val env = Properties()
+val envFile = rootProject.file("../.env")
+if (envFile.exists()) {
+    envFile.inputStream().use { env.load(it) }
+}
+
 android {
     namespace = "com.example.eam_platform"
     compileSdk = flutter.compileSdkVersion
@@ -39,6 +49,11 @@ android {
     // ".*", i.e. every hidden file) to Flutter's assets, so `.env` was left
     // out of release APKs and the app froze on a white screen at start-up.
     // Same as the default pattern, minus ".*".
+    // Firebase settings below are resource values.
+    buildFeatures {
+        resValues = true
+    }
+
     androidResources {
         ignoreAssetsPattern =
             "!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
@@ -52,6 +67,17 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // The resource names Firebase reads to start itself.
+        val firebase = mapOf(
+            "google_app_id" to "FIREBASE_APP_ID",
+            "google_api_key" to "FIREBASE_API_KEY",
+            "gcm_defaultSenderId" to "FIREBASE_SENDER_ID",
+            "project_id" to "FIREBASE_PROJECT_ID",
+        )
+        if (!env.getProperty("FIREBASE_APP_ID").isNullOrBlank()) {
+            firebase.forEach { (res, key) -> resValue("string", res, env.getProperty(key, "").trim()) }
+        }
     }
 
     buildTypes {
@@ -84,4 +110,5 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("com.google.firebase:firebase-messaging:26.0.1")
 }

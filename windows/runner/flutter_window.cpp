@@ -28,7 +28,8 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    // Started with Windows (--hidden): stay in the tray until opened.
+    if (!wcsstr(::GetCommandLineW(), L"--hidden")) this->Show();
   });
 
   // Flutter can complete the first frame before the "show window" callback is

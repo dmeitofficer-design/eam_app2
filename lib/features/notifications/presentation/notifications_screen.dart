@@ -9,6 +9,7 @@ import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../data/notifications_repository.dart';
 import 'notifications_cubit.dart';
+import 'push_notifications.dart';
 import '../../../core/shell/sub_page.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -40,9 +41,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (link != null && link.isNotEmpty) context.push(link);
   }
 
+  Future<void> _allowPopUps() async {
+    await context.read<PushNotifications>().askWebPermission();
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<NotificationsCubit>();
+    final push = context.read<PushNotifications>();
 
     return Scaffold(
       appBar: AppBar(
@@ -65,7 +72,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ],
       ),
-      body: BlocBuilder<NotificationsCubit, NotificationsState>(
+      body: _AllowPopUps(
+        show: push.webNeedsPermission,
+        onAllow: _allowPopUps,
+        child: BlocBuilder<NotificationsCubit, NotificationsState>(
         builder: (context, state) {
           if (state.items.isEmpty) {
             return RefreshIndicator(
@@ -94,6 +104,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           );
         },
       ),
+      ),
+    );
+  }
+}
+
+/// Web only: a browser shows notifications only after the user allows it.
+class _AllowPopUps extends StatelessWidget {
+  const _AllowPopUps({required this.show, required this.onAllow, required this.child});
+  final bool show;
+  final VoidCallback onAllow;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return child;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+          child: Card(
+            child: ListTile(
+              leading: const Icon(Icons.notifications_active_outlined, color: AppColors.accent),
+              title: const Text('Get pop-up notifications'),
+              subtitle: const Text('Let this browser alert you to new approvals, payments and requests.'),
+              trailing: FilledButton(onPressed: onAllow, child: const Text('Allow')),
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 }
