@@ -193,7 +193,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     controller: _searchCtrl,
                     onChanged: (q) => _bloc.add(ClientsSearchChanged(q)),
                     decoration: InputDecoration(
-                      hintText: 'Search by name, phone, location…',
+                      hintText: 'Search by name, ID, phone, location…',
                       prefixIcon: Icon(
                         Icons.search_rounded,
                         color: AppColors.textTertiary,
@@ -661,7 +661,9 @@ class _ClientCard extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            client.name,
+                            client.clientCode.isEmpty
+                                ? client.name
+                                : '${client.clientCode} · ${client.name}',
                             style: theme.textTheme.titleSmall,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -20,7 +20,7 @@ class ClientsRepository {
     // Commas and brackets would break the or() filter syntax.
     final s = q.search.replaceAll(RegExp(r'[,()]'), ' ').trim();
     if (s.isNotEmpty) {
-      b = b.or('name.ilike.%$s%,contact_person_phone.ilike.%$s%,address.ilike.%$s%');
+      b = b.or('name.ilike.%$s%,client_code.ilike.%$s%,contact_person_phone.ilike.%$s%,address.ilike.%$s%');
     }
     if (q.division != null) b = b.eq('division', q.division!.label);
     if (q.facilityType != null) b = b.eq('facility_type', q.facilityType!.label);

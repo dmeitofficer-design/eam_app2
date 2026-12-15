@@ -78,6 +78,49 @@ void main() {
     expect(buildXlsx(rows).length, greaterThan(0));
   });
 
+  test('user list groups machines by type, oldest first', () {
+    HospitalClient client(String id, String code) => HospitalClient(
+          id: id,
+          clientCode: code,
+          name: 'Client $id',
+          address: 'Road',
+          district: 'Dhaka',
+          genre: '',
+          division: DivisionType.dhaka,
+          facilityType: FacilityType.hospital,
+          contactPersonName: '',
+          contactPersonDesignation: '',
+          contactPersonPhone: '',
+          createdAt: DateTime(2024),
+        );
+    MachineRow m(String h, String type, int year) => MachineRow(
+          hospitalId: h,
+          machineType: type,
+          brand: 'B',
+          model: 'M',
+          installationDate: DateTime(year),
+          warrantyMonths: 12,
+        );
+    final rows = buildUserListRows(
+      [client('a', 'CS0002'), client('b', 'CS0001'), client('c', 'CS0003')],
+      {
+        'a': [m('a', 'FPD', 2020), m('a', 'X-ray', 2019)],
+        'b': [m('b', 'X-ray', 2016)],
+      },
+    );
+    expect(rows, [
+      userListHeader,
+      ['X-ray Systems'],
+      [1, 'CS0001', 'Client b', 'Road', '', 'Dhaka', '', 'X-ray', 'B', 'M', 2016],
+      [2, 'CS0002', 'Client a', 'Road', '', 'Dhaka', '', 'X-ray', 'B', 'M', 2019],
+      ['FPD'],
+      [3, 'CS0002', 'Client a', 'Road', '', 'Dhaka', '', 'FPD', 'B', 'M', 2020],
+      ['No machines installed'],
+      [4, 'CS0003', 'Client c', 'Road', '', 'Dhaka', '', '', '', '', ''],
+    ]);
+    expect(buildUserListXlsx(rows).length, greaterThan(0));
+  });
+
   test('genre picks the machine type', () {
     final types = ConfigState(items: [
       for (final t in ['X-ray', 'Ultrasonogram', 'FPD', 'Printer', 'OPG'])

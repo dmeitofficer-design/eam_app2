@@ -47,3 +47,4 @@ app.*.map.json
 
 # Supabase CLI local state
 supabase/.temp/
+client list download default xlformat/

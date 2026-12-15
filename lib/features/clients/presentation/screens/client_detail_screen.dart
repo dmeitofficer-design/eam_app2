@@ -391,6 +391,14 @@ class _ClientProfileCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           const Divider(),
           const SizedBox(height: AppSpacing.md),
+          if (client.clientCode.isNotEmpty) ...[
+            _InfoRow(
+              icon: Icons.badge_rounded,
+              label: 'Client ID',
+              value: client.clientCode,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           _InfoRow(
             icon: Icons.location_on_rounded,
             label: 'Address',

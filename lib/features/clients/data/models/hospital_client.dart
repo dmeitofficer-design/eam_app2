@@ -45,6 +45,8 @@ enum FacilityType {
 
 class HospitalClient extends Equatable {
   final String id;
+  /// CS0001-style code the database assigns; empty until saved.
+  final String clientCode;
   final String name;
   final String address;
   final String district;
@@ -70,6 +72,7 @@ class HospitalClient extends Equatable {
 
   const HospitalClient({
     required this.id,
+    this.clientCode = '',
     required this.name,
     required this.address,
     required this.district,
@@ -94,6 +97,7 @@ class HospitalClient extends Equatable {
 
   factory HospitalClient.fromJson(Map<String, dynamic> json) => HospitalClient(
         id: json['id'] as String,
+        clientCode: json['client_code'] as String? ?? '',
         name: json['name'] as String,
         address: json['address'] as String,
         district: json['district'] as String? ?? '',
@@ -147,6 +151,7 @@ class HospitalClient extends Equatable {
   }) =>
       HospitalClient(
         id: id ?? this.id,
+        clientCode: clientCode,
         name: name ?? this.name,
         address: address ?? this.address,
         district: district ?? this.district,
