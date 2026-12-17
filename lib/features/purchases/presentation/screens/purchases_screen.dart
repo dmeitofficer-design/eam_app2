@@ -104,13 +104,21 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(hPad, isDesktop ? AppSpacing.xl : AppSpacing.md, hPad, 0),
+              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('Purchases', style: theme.textTheme.headlineLarge)),
+                      Expanded(
+                          child: Text(
+                        bills == null
+                            ? 'Vendor bills for PCs and parts'
+                            : '${bills.length} bills  ·  ${formatTaka(total)}  ·  $unassigned parts not linked',
+                        style: theme.textTheme.bodyMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )),
                       ElevatedButton.icon(
                         onPressed: _addBill,
                         icon: const Icon(Icons.add_rounded, size: 18),
@@ -122,14 +130,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  Text(
-                    bills == null
-                        ? 'Vendor bills for PCs and parts'
-                        : '${bills.length} bills  ·  ${formatTaka(total)}  ·  $unassigned parts not linked',
-                    style: theme.textTheme.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(

@@ -1,5 +1,6 @@
 // lib/features/notifications/presentation/notifications_screen.dart
 
+import '../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -52,7 +53,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final push = context.read<PushNotifications>();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: ShellBar(
         leading: const SubPageBackButton(),
         title: const Text('Notifications'),
         actions: [

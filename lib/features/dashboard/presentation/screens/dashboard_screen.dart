@@ -5,13 +5,11 @@
 // notes. Cards press in with haptics; numbers count up as they load.
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shimmer/shimmer.dart';
@@ -22,14 +20,10 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/update_dialog.dart';
 import '../../../../core/services/update_service.dart';
 import '../../../../core/theme/design_type.dart';
-import '../../../../shared/widgets/role_avatar.dart';
 import '../../../auth/data/models/user_profile.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
-import '../../../auth/presentation/confirm_logout.dart';
 import '../bloc/dashboard_bloc.dart';
 import '../../data/models/dashboard_analytics.dart';
-import '../../../config/presentation/widgets/developer_footer.dart';
-import '../../../notifications/presentation/notifications_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -57,196 +51,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (updateInfo != null && updateInfo.hasUpdate && mounted) {
       await UpdateDialog.show(context, updateInfo);
     }
-  }
-
-  void _toggleTheme(BuildContext context) {
-    ThemeController.toggleTheme();
-    final isDark = ThemeController.isDarkMode;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(isDark ? 'Switched to Dark Mode' : 'Switched to Light Mode'),
-        duration: const Duration(milliseconds: 800),
-      ),
-    );
-  }
-
-  void _showProfilePopup(BuildContext context, UserProfile profile) {
-    final currentUser = Supabase.instance.client.auth.currentUser;
-    final String userEmail = currentUser?.email ?? 'User Account';
-
-    showModalBottomSheet(
-      context: context,
-      useRootNavigator: true, 
-      backgroundColor: Colors.transparent, 
-      elevation: 0, 
-      isScrollControlled: true,
-      useSafeArea: false, 
-      builder: (bottomSheetContext) {
-        final theme = Theme.of(context);
-        final isDark = ThemeController.isDarkMode;
-        
-        return Container(
-          width: double.infinity, 
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(20), 
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 12,
-                offset: const Offset(0, -3),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: SafeArea(
-              top: false, 
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: AppSpacing.lg,
-                  right: AppSpacing.lg,
-                  top: AppSpacing.lg,
-                  bottom: AppSpacing.xl + MediaQuery.of(bottomSheetContext).viewInsets.bottom,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min, 
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.surface3 : AppColors.lightSurface3,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    CircleAvatar(
-                      radius: 32,
-                      backgroundColor: isDark ? AppColors.surface3 : AppColors.lightSurface2,
-                      child: Icon(
-                        Icons.person_rounded,
-                        size: 36,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      userEmail,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '${profile.displayName} · ${profile.role.label}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.sm),
-                    
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                        isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, 
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7), 
-                        size: 20,
-                      ),
-                      title: Text(
-                        isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      onTap: () {
-                        Navigator.of(bottomSheetContext).pop();
-                        _toggleTheme(context);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    
-                    ListTile(
-                      dense: true,
-                      leading: Icon(Icons.person_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.7), size: 20),
-                      title: Text(
-                        'My Profile',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      onTap: () {
-                        Navigator.of(bottomSheetContext).pop();
-                        context.go('/profile');
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    ListTile(
-                      dense: true,
-                      leading: Icon(Icons.lock_reset_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.7), size: 20),
-                      title: Text(
-                        'Change Password',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      onTap: () {
-                        Navigator.of(bottomSheetContext).pop();
-                        context.push('/change-password');
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
-                      title: const Text(
-                        'Log Out',
-                        style: TextStyle(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      onTap: () {
-                        Navigator.of(bottomSheetContext).pop();
-                        confirmLogout(context);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.md),
-                    const DeveloperFooter(),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 
 
@@ -283,52 +87,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Header band (design: 0–60 → 84 dp, #F1F2F2) ─────────────
-                ColoredBox(
-                  color: _Look.band,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(isDesktop ? AppSpacing.xl : 20, topInset + 18, isDesktop ? AppSpacing.xl : 15, 16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Dashboard',
-                                style: DesignType.oddlini(22, DesignInk.primary), // ~15.7 → 22
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Overview at a glance',
-                                style: DesignType.elms(12.7, DesignInk.subtitle, FontWeight.w300), // 9 → 12.7
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        _HeaderPill(
-                          onToggleTheme: () {
-                            HapticFeedback.mediumImpact();
-                            _toggleTheme(context);
-                          },
-                          profile: profile,
-                          onAvatarTap: profile == null
-                              ? null
-                              : () {
-                                  HapticFeedback.lightImpact();
-                                  isDesktop ? context.go('/profile') : _showProfilePopup(context, profile);
-                                },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
                 // ── Body ────────────────────────────────────────────────────
                 Align(
                   alignment: Alignment.topCenter,
@@ -1086,87 +844,6 @@ String _accessDescription(AppRole? role) => switch (role) {
           "wait for a manager's or admin's approval.",
       _ => 'Viewer - can see clients, basic machine info and warranty. Cannot add, edit or delete anything.',
     };
-
-/// Theme toggle, notifications and the role avatar in an outlined pill
-/// (design: 106.5 × 32.93 → 150 × 46, stroke #58595B).
-class _HeaderPill extends StatelessWidget {
-  const _HeaderPill({
-    required this.onToggleTheme,
-    required this.profile,
-    required this.onAvatarTap,
-  });
-
-  final VoidCallback onToggleTheme;
-  final UserProfile? profile;
-  final VoidCallback? onAvatarTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = DesignInk.primary;
-    final isDark = ThemeController.isDarkMode;
-
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.only(left: 6, right: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(
-          color: isDark ? AppColors.textTertiary : DesignInk.outline,
-          width: 1.4,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-            onPressed: onToggleTheme,
-            icon: isDark
-                ? Icon(Icons.dark_mode_rounded, size: 22, color: ink)
-                : SizedBox.square(dimension: 22, child: CustomPaint(painter: _SunPainter(ink))),
-          ),
-          NotificationsBell(icon: Icons.notifications_active_rounded, size: 24, color: ink),
-          const SizedBox(width: 4),
-          if (profile != null)
-            Tooltip(
-              message: '${profile!.displayName} · ${profile!.role.label}',
-              child: InkWell(
-                onTap: onAvatarTap,
-                customBorder: const CircleBorder(),
-                child: RoleAvatar(role: profile!.role, size: 38),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The design's sun: filled center (r 2.72) with eight round-capped rays.
-class _SunPainter extends CustomPainter {
-  _SunPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final k = size.width / 14.4; // design sun spans ~14.4 units
-    canvas.drawCircle(c, 2.72 * k, Paint()..color = color);
-    final ray = Paint()
-      ..color = color
-      ..strokeWidth = 1.0 * k
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 8; i++) {
-      final a = i * math.pi / 4;
-      final dir = Offset(math.cos(a), math.sin(a));
-      canvas.drawLine(c + dir * (4.6 * k), c + dir * (7.2 * k), ray);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SunPainter old) => old.color != color;
-}
-
 
 
 class _ErrorCard extends StatelessWidget {

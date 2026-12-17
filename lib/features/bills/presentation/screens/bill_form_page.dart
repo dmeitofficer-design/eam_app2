@@ -110,6 +110,7 @@ class _BillFormPageState extends State<BillFormPage> {
   late final _service = TextEditingController(text: _takaText(_old?.serviceCharge ?? 0));
   late final _vat = TextEditingController(text: _pctText(_old?.vatPercent ?? 0));
   late final _ait = TextEditingController(text: _pctText(_old?.aitPercent ?? 7));
+  late String _payMethod = _old?.payMethod ?? 'Bank';
   CompanySettings _settings = CompanySettings.fallback;
   Map<String, List<LastPrice>> _prices = const {};
 
@@ -270,6 +271,7 @@ class _BillFormPageState extends State<BillFormPage> {
         poRef: _po.text,
         narration: _narration.text,
         terms: _terms.text,
+        payMethod: _payMethod,
         discount: _paisa(_discount.text) ?? 0,
         serviceCharge: _paisa(_service.text) ?? 0,
         vatPercent: _settings.vatLocked ? _settings.vatPercent : double.tryParse(_vat.text.trim()) ?? 0,
@@ -449,6 +451,18 @@ class _BillFormPageState extends State<BillFormPage> {
                                     _field(_terms, 'Terms & reference', lines: 4, hint: 'Remembered for this customer'),
                                   ]),
                                   _Section('Money', [
+                                    Text('Payment by', style: theme.textTheme.labelLarge),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    SegmentedButton<String>(
+                                      segments: const [
+                                        ButtonSegment(value: 'Bank', label: Text('Bank'), icon: Icon(Icons.account_balance_rounded)),
+                                        ButtonSegment(value: 'Cheque', label: Text('Cheque'), icon: Icon(Icons.edit_note_rounded)),
+                                        ButtonSegment(value: 'Cash', label: Text('Cash'), icon: Icon(Icons.payments_rounded)),
+                                      ],
+                                      selected: {_payMethod},
+                                      onSelectionChanged: (v) => setState(() => _payMethod = v.first),
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
                                     _Pair(
                                       _field(_discount, 'Less discount (Tk)', number: true),
                                       _field(_service, 'Installation / service charges (Tk)', number: true),

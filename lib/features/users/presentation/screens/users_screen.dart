@@ -22,6 +22,7 @@ import '../../../../shared/widgets/role_avatar.dart';
 import '../../../auth/data/models/user_profile.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../data/repositories/users_repository.dart';
+import '../../../../core/shell/shell_bar.dart';
 import '../../../../core/shell/sub_page.dart';
 
 // ── Look of the design ───────────────────────────────────────────────────────
@@ -292,50 +293,34 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: const LinearGradient(colors: [_Look.blueDeep, _Look.blueLight]),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(5, 0, 5, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 10, 6),
-              child: Row(
-                children: [
-                  const SubPageBackButton(color: Colors.white),
-                  Expanded(child: Text('Manage Users', style: DesignType.oddlini(19, Colors.white))),
-                ],
-              ),
+    // Title and back are in the shell's top bar; the legend stays here.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ShellHeaderSlot(title: Text('Manage Users'), leading: SubPageBackButton()),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(
+              children: [
+                for (final role in AppRole.values)
+                  Expanded(
+                    child: _LegendItem(
+                      role: role,
+                      selected: selected == role,
+                      dimmed: selected != null && selected != role,
+                      onTap: () => onSelect(role),
+                    ),
+                  ),
+              ],
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface0,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Row(
-                  children: [
-                    for (final role in AppRole.values)
-                      Expanded(
-                        child: _LegendItem(
-                          role: role,
-                          selected: selected == role,
-                          dimmed: selected != null && selected != role,
-                          onTap: () => onSelect(role),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -374,7 +359,8 @@ class _LegendItem extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 name,
-                style: DesignType.elms(12, ThemeController.isDarkMode ? AppColors.textSecondary : _Look.label, FontWeight.w300),
+                style: DesignType.elms(
+                    12, ThemeController.isDarkMode ? AppColors.textSecondary : _Look.label, FontWeight.w300),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -618,7 +604,8 @@ class _Actions extends StatelessWidget {
     final edit = DecoratedBox(
       decoration: ShapeDecoration(
         color: _Look.fill,
-        shape: StadiumBorder(side: BorderSide(color: ThemeController.isDarkMode ? AppColors.textSecondary : _Look.label)),
+        shape:
+            StadiumBorder(side: BorderSide(color: ThemeController.isDarkMode ? AppColors.textSecondary : _Look.label)),
       ),
       child: _TactileButton(
         tooltip: 'Edit name / role',
@@ -1141,9 +1128,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
                   child: Text(
-                    firstName.isEmpty
-                        ? 'Share it with them.'
-                        : 'Share it with $firstName.',
+                    firstName.isEmpty ? 'Share it with them.' : 'Share it with $firstName.',
                     style: DesignType.elms(12.5, DesignInk.subtitle, FontWeight.w300),
                   ),
                 ),
@@ -1155,7 +1140,8 @@ class _UserFormSheetState extends State<_UserFormSheet> {
                 dropdownColor: AppColors.surface0,
                 borderRadius: BorderRadius.circular(12),
                 icon: Icon(Icons.keyboard_arrow_down_rounded, size: 28, color: DesignInk.subtitle),
-                decoration: _decoration('Role').copyWith(floatingLabelBehavior: FloatingLabelBehavior.never, labelText: null),
+                decoration:
+                    _decoration('Role').copyWith(floatingLabelBehavior: FloatingLabelBehavior.never, labelText: null),
                 items: roles
                     .map(
                       (r) => DropdownMenuItem(

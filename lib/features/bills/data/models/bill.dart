@@ -218,6 +218,7 @@ class Bill {
     this.poRef,
     this.narration,
     this.terms,
+    this.payMethod = 'Bank',
     this.discount = 0,
     this.serviceCharge = 0,
     this.vatPercent = 0,
@@ -250,6 +251,10 @@ class Bill {
   final String? poRef;
   final String? narration;
   final String? terms;
+
+  /// How the customer is asked to pay: one of [payMethods] (migration 032).
+  final String payMethod;
+  static const payMethods = ['Bank', 'Cheque', 'Cash'];
 
   /// Paisa.
   final int discount;
@@ -322,6 +327,7 @@ class Bill {
       poRef: j['po_ref'] as String?,
       narration: j['narration'] as String?,
       terms: j['terms'] as String?,
+      payMethod: j['payment_method'] as String? ?? 'Bank',
       discount: _paisa(j['discount']),
       serviceCharge: _paisa(j['service_charge']),
       vatPercent: (j['vat_percent'] as num?)?.toDouble() ?? 0,
@@ -355,6 +361,7 @@ class Bill {
         'po_ref': _blank(poRef),
         'narration': _blank(narration),
         'terms': _blank(terms),
+        'payment_method': payMethod,
         'discount': discount / 100,
         'service_charge': serviceCharge / 100,
         'vat_percent': vatPercent,

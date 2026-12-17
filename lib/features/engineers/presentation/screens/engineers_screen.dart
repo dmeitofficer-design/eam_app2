@@ -22,6 +22,7 @@ import './engineer_form_sheet.dart';
 
 // Point to the comprehensive machines feature model path
 import '../../../machines/data/models/engineer.dart';
+import '../../../../core/shell/shell_bar.dart';
 import '../../../../core/shell/sub_page.dart';
 
 class EngineersScreen extends StatefulWidget {
@@ -84,44 +85,18 @@ class _EngineersScreenState extends State<EngineersScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Header: back · icon + title · add ───────────────────────
-              SizedBox(
-                height: 58, // top bar, 0–41 → 58
-                child: Row(
-                  children: [
-                    _TapIcon(
-                      tooltip: 'Back',
-                      onTap: _goBack,
-                      child: Icon(Icons.arrow_back_rounded, size: 22, color: DesignInk.primary),
+              // Back, title and add live in the shell's top bar.
+              ShellHeaderSlot(
+                leading: IconButton(tooltip: 'Back', onPressed: _goBack, icon: const Icon(Icons.arrow_back_rounded)),
+                title: const Text('Engineers'),
+                actions: [
+                  if (canManage)
+                    IconButton(
+                      tooltip: 'Register New Engineer',
+                      onPressed: _openAddEngineerSheet,
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
                     ),
-                    const SizedBox(width: 8),
-                    Icon(Icons.engineering_outlined, size: 22, color: DesignInk.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Engineers Directory',
-                        style: DesignType.oddlini(17, DesignInk.primary), // 12 → 17
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (canManage)
-                      _TapIcon(
-                        tooltip: 'Register New Engineer',
-                        onTap: _openAddEngineerSheet,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: DesignInk.primary, width: 1.3),
-                          ),
-                          alignment: Alignment.center,
-                          child: _ThickPlus(size: 22, color: DesignInk.primary),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
               const SizedBox(height: 10),
 
@@ -870,24 +845,6 @@ class _OpenCirclePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OpenCirclePainter old) => old.color != color;
-}
-
-/// Borderless tap target with a tooltip.
-class _TapIcon extends StatelessWidget {
-  const _TapIcon({required this.tooltip, required this.onTap, required this.child});
-  final String tooltip;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 22,
-          child: Center(widthFactor: 1, heightFactor: 1, child: child),
-        ),
-      );
 }
 
 // ── Empty / loading / error states ───────────────────────────────────────────

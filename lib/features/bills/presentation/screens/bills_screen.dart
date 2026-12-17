@@ -99,7 +99,10 @@ class _BillsScreenState extends State<BillsScreen> {
     final hPad = isDesktop ? AppSpacing.xl : AppSpacing.md;
     final all = _bills ?? const <Bill>[];
     final q = _query.trim().toLowerCase();
-    final shown = [for (final b in all) if (_filter.test(b) && (q.isEmpty || b.searchText.contains(q))) b];
+    final shown = [
+      for (final b in all)
+        if (_filter.test(b) && (q.isEmpty || b.searchText.contains(q))) b
+    ];
     final awaiting = all.where((b) => b.isPending).length;
     final owed = all.fold(0, (s, b) => b.isOwed ? s + b.outstanding : s);
 
@@ -110,13 +113,19 @@ class _BillsScreenState extends State<BillsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(hPad, isDesktop ? AppSpacing.xl : AppSpacing.md, hPad, 0),
+              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('Bills', style: theme.textTheme.headlineLarge)),
+                      Expanded(
+                          child: Text(
+                        _bills == null
+                            ? 'Bills against delivery challans'
+                            : '${all.length} bills  ·  $awaiting awaiting approval  ·  Tk ${taka(owed)} owed',
+                        style: theme.textTheme.bodyMedium,
+                      )),
                       ElevatedButton.icon(
                         onPressed: _new,
                         icon: const Icon(Icons.add_rounded, size: 18),
@@ -128,12 +137,6 @@ class _BillsScreenState extends State<BillsScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  Text(
-                    _bills == null
-                        ? 'Bills against delivery challans'
-                        : '${all.length} bills  ·  $awaiting awaiting approval  ·  Tk ${taka(owed)} owed',
-                    style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(
@@ -236,8 +239,10 @@ class _BillCard extends StatelessWidget {
                 child: Column(
                   children: [
                     Text('${b.date.day}', style: theme.textTheme.titleMedium?.copyWith(height: 1.1)),
-                    Text(DateFormat('MMM yy').format(b.date),
-                        style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),),
+                    Text(
+                      DateFormat('MMM yy').format(b.date),
+                      style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),
+                    ),
                   ],
                 ),
               ),
@@ -246,12 +251,14 @@ class _BillCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${b.billNo}  ·  ${b.clientName}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          decoration: b.isVoid ? TextDecoration.lineThrough : null,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,),
+                    Text(
+                      '${b.billNo}  ·  ${b.clientName}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        decoration: b.isVoid ? TextDecoration.lineThrough : null,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       [

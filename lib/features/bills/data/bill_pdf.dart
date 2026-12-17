@@ -172,23 +172,48 @@ Future<Uint8List> buildBillPdf(Bill b, {CompanySettings? settings, Letterhead? l
     y += 4;
   }
 
-  // Bank details
+  // How to pay: bank details, or a line for cheque / cash.
   room(bankRows.length * 15 + 110);
-  final bankTitle = PdfGrid()..columns.add(count: 1);
-  para(bankTitle, 'Bank Details for Payment:', bold);
-  draw(bankTitle);
-  final bank = PdfGrid()..columns.add(count: 2);
-  bank.columns[0].width = 130;
-  for (final (k, v) in bankRows) {
-    final r = bank.rows.add();
-    r.cells[0]
-      ..value = k
-      ..style = PdfGridCellStyle(font: bold, cellPadding: pad);
-    r.cells[1]
-      ..value = v
-      ..style = PdfGridCellStyle(font: body, cellPadding: pad);
+  final sealPage = page;
+  final sealY = y;
+  final payTitle = PdfGrid()..columns.add(count: 1);
+  switch (b.payMethod) {
+    case 'Cheque':
+      para(payTitle, 'Payment by Cheque:', bold);
+      para(payTitle, 'Please issue an A/C payee cheque in favour of "${co.bankAccountName}".', body);
+      draw(payTitle, w: width * 0.75);
+    case 'Cash':
+      para(payTitle, 'Payment in Cash:', bold);
+      para(payTitle, 'Please pay in cash to ${co.companyName} against a money receipt.', body);
+      draw(payTitle, w: width * 0.75);
+    default:
+      para(payTitle, 'Bank Details for Payment:', bold);
+      draw(payTitle);
+      final bank = PdfGrid()..columns.add(count: 2);
+      bank.columns[0].width = 130;
+      for (final (k, v) in bankRows) {
+        final r = bank.rows.add();
+        r.cells[0]
+          ..value = k
+          ..style = PdfGridCellStyle(font: bold, cellPadding: pad);
+        r.cells[1]
+          ..value = v
+          ..style = PdfGridCellStyle(font: body, cellPadding: pad);
+      }
+      draw(bank, w: width * 0.75);
   }
-  draw(bank, w: width * 0.75);
+
+  // PAID / PARTLY PAID stamp beside the payment details.
+  if (b.canSavePdf && b.paid > 0) {
+    final paid = b.outstanding <= 0;
+    drawSeal(
+      sealPage.graphics,
+      Rect.fromLTWH(width - 125, sealY + 6, 118, 54),
+      paid ? 'PAID' : 'PARTLY PAID',
+      paid ? billDate(b.payments.first.paidOn) : 'Due Tk ${taka(b.outstanding)}',
+      paid,
+    );
+  }
 
   // Signatures at the bottom of the last page, blank above the line to sign by hand.
   final sy = pageHeight - 58;
@@ -218,6 +243,28 @@ Future<Uint8List> buildBillPdf(Bill b, {CompanySettings? settings, Letterhead? l
   final bytes = await doc.save();
   doc.dispose();
   return addLetterhead(bytes, letterhead);
+}
+
+/// A rubber-stamp style seal: [top] large, [bottom] small, tilted.
+/// Green when [paid], else blue.
+void drawSeal(PdfGraphics g, Rect r, String top, String bottom, bool paid) {
+  final color = paid ? PdfColor(0, 140, 70) : PdfColor(20, 90, 200);
+  final pen = PdfPen(color, width: 1.6);
+  final brush = PdfSolidBrush(color);
+  final big = PdfStandardFont(PdfFontFamily.helvetica, top.length > 5 ? 14 : 20, style: PdfFontStyle.bold);
+  final small = PdfStandardFont(PdfFontFamily.helvetica, 8, style: PdfFontStyle.bold);
+  final center = PdfStringFormat(alignment: PdfTextAlignment.center, lineAlignment: PdfVerticalAlignment.middle);
+  g.save();
+  g.setTransparency(0.85);
+  g.translateTransform(r.center.dx, r.center.dy);
+  g.rotateTransform(-12);
+  final box = Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height);
+  g.drawRectangle(pen: pen, bounds: box);
+  g.drawRectangle(pen: PdfPen(color, width: 0.6), bounds: box.deflate(3));
+  g.drawString(top, big, brush: brush, bounds: Rect.fromLTWH(box.left, box.top + 4, box.width, box.height * 0.6), format: center);
+  g.drawString(bottom, small, brush: brush,
+      bounds: Rect.fromLTWH(box.left, box.top + box.height * 0.6, box.width, box.height * 0.35), format: center,);
+  g.restore();
 }
 
 String _pct(double p) => '${p == p.roundToDouble() ? p.toInt() : p}%';

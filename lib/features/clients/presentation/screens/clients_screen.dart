@@ -149,8 +149,6 @@ class _ClientsScreenState extends State<ClientsScreen> {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text('Clients', style: theme.textTheme.headlineLarge),
-                                  const SizedBox(width: AppSpacing.xxs),
                                   _SortButton(
                                     current: state.sort,
                                     loading: state.isLoading && state.sort.needsCounts,

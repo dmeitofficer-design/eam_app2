@@ -3,6 +3,7 @@
 // One vendor bill: items, warranty, serials, and linking serials to
 // the client machines they went into.
 
+import '../../../../core/shell/shell_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -154,7 +155,7 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
-      appBar: AppBar(
+      appBar: ShellBar(
         title: Text(bill == null ? 'Bill' : bill.displayNo, overflow: TextOverflow.ellipsis),
         actions: [
           if (bill != null && (profile?.canManagePurchases ?? false))

@@ -114,7 +114,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                         trailing: IconButton(
                           tooltip: 'Refresh',
                           onPressed: busy ? null : _fetchSessions,
-                          icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                          icon: const Icon(Icons.refresh_rounded),
                         ),
                       ),
                       const SizedBox(height: 14),

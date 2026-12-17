@@ -22,6 +22,7 @@ import '../../features/config/presentation/widgets/developer_footer.dart';
 import '../../features/notifications/presentation/notifications_cubit.dart';
 import '../../shared/widgets/design_kit.dart';
 import '../../shared/widgets/role_avatar.dart';
+import '../constants/app_constants.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_type.dart';
 import '../theme/theme_controller.dart';
@@ -49,18 +50,22 @@ Future<void> showSideMenu(BuildContext context) {
     barrierColor: Colors.black.withValues(alpha: 0.28),
     transitionDuration: const Duration(milliseconds: 320),
     pageBuilder: (_, __, ___) => const _SideMenu(),
-    transitionBuilder: (_, anim, __, child) {
+    transitionBuilder: (context, anim, __, child) {
       final t = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
       return BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 8 * t.value, sigmaY: 8 * t.value),
         child: SlideTransition(
-          position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(t),
+          position: Tween(begin: Offset(_fromLeft(context) ? -1 : 1, 0), end: Offset.zero).animate(t),
           child: child,
         ),
       );
     },
   );
 }
+
+/// Desktop: the Menu button is in the left sidebar, so the panel comes from
+/// the left. Phones: from the right, above the bottom bar's Menu tab.
+bool _fromLeft(BuildContext context) => MediaQuery.of(context).size.width >= AppConstants.tabletBreakpoint;
 
 class _Entry {
   const _Entry(this.icon, this.label, this.onTap, {this.badge = 0, this.subtitle});
@@ -108,7 +113,6 @@ class _SideMenu extends StatelessWidget {
     }
 
     final shortcuts = [
-      if (me.canUsePortal) _Entry(Icons.request_quote_rounded, 'Bills', () => go('/bills')),
       if (me.canSeeEngineers) _Entry(Icons.engineering_rounded, 'Engineers', () => go('/engineers')),
       if (me.isAdmin)
         _Entry(Icons.fact_check_rounded, 'Approvals', () => go('/approvals'), badge: awaiting),
@@ -141,24 +145,29 @@ class _SideMenu extends StatelessWidget {
     double width,
     void Function(String) go,
   ) {
+    final left = _fromLeft(context);
     return Align(
-      alignment: Alignment.centerRight,
+      alignment: left ? Alignment.centerLeft : Alignment.centerRight,
       child: GestureDetector(
-        // Swipe right to close.
+        // Swipe back towards the edge it came from to close.
         onHorizontalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 300) Navigator.of(context).pop();
+          final v = d.primaryVelocity ?? 0;
+          if (left ? v < -300 : v > 300) Navigator.of(context).pop();
         },
         child: Material(
           color: AppColors.surface0,
           elevation: 12,
           shadowColor: Colors.black45,
-          borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)),
+          borderRadius: left
+              ? const BorderRadius.horizontal(right: Radius.circular(22))
+              : const BorderRadius.horizontal(left: Radius.circular(22)),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: width < 440 ? width * 0.88 : 380,
             height: double.infinity,
             child: SafeArea(
-              left: false,
+              left: left,
+              right: !left,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 18),
                 children: [

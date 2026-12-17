@@ -8,6 +8,8 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/constants/app_constants.dart';
+import '../../core/shell/shell_bar.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/design_type.dart';
 import '../../core/theme/theme_controller.dart';
@@ -79,6 +81,29 @@ class DesignHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In the shell: title, back and [trailing] go to the one top bar.
+    if (ShellScope.inShell(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShellHeaderSlot(
+            title: Text(title),
+            leading: onBack == null
+                ? const SizedBox.shrink()
+                : IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded)),
+            actions: [
+              if (trailing != null) IconTheme.merge(data: IconThemeData(color: DesignInk.primary), child: trailing!)
+            ],
+          ),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+              child: Text(subtitle!, style: DesignType.elms(13, DesignInk.subtitle, FontWeight.w300)),
+            ),
+          if (child != null) DesignCard(padding: EdgeInsets.zero, child: child!),
+        ],
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), gradient: DesignLook.gradient),
       child: Padding(
@@ -100,7 +125,12 @@ class DesignHeader extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title, style: DesignType.oddlini(19, Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(
+                          title,
+                          style: DesignType.oddlini(19, Colors.white),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
                           Text(
@@ -339,4 +369,70 @@ class DesignModalCard extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// A document's main action (Print, Make bill): a labelled button on
+/// desktop, an icon with a tooltip on phones.
+class DocButton extends StatelessWidget {
+  const DocButton({super.key, required this.icon, required this.label, this.onPressed});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < AppConstants.tabletBreakpoint) {
+      return IconButton(tooltip: label, icon: Icon(icon), onPressed: onPressed);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(left: AppSpacing.sm),
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 22),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}
+
+/// A document card's top: [title] and [subtitle], its [actions] and its
+/// [status]. On phones the actions get a row of their own.
+class DocHeader extends StatelessWidget {
+  const DocHeader(
+      {super.key, required this.title, required this.subtitle, required this.actions, required this.status});
+  final String title;
+  final String subtitle;
+  final List<Widget> actions;
+  final Widget status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final phone = MediaQuery.sizeOf(context).width < AppConstants.tabletBreakpoint;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.titleLarge),
+        Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary)),
+      ],
+    );
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: text), status]),
+          if (actions.isNotEmpty) Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(child: text), ...actions, const SizedBox(width: AppSpacing.sm), status],
+    );
+  }
 }
