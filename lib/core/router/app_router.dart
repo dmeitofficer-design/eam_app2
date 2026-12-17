@@ -35,6 +35,7 @@ import '../../features/challans/data/models/delivery_challan.dart';
 import '../../features/challans/presentation/screens/challans_screen.dart';
 import '../../features/challans/presentation/screens/challan_detail_screen.dart';
 import '../shell/app_shell.dart';
+import '../shell/portal.dart';
 import '../shell/sub_page.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey =
@@ -78,7 +79,8 @@ GoRouter buildRouter(AuthBloc authBloc) {
             location.startsWith('/approvals');
         if (adminOnly && !auth.profile.isAdmin) return '/dashboard';
         if (location.startsWith('/trash') && !auth.profile.canSeeTrash) return '/dashboard';
-        if ((location.startsWith('/challans') || location.startsWith('/bills')) && !auth.profile.canUsePortal) {
+        const portalOnly = ['/challans', '/bills', '/sales', '/quotations', '/inventory'];
+        if (portalOnly.any(location.startsWith) && !auth.profile.canUsePortal) {
           return '/dashboard';
         }
         if (location.startsWith('/engineers') && !auth.profile.canSeeEngineers) {
@@ -122,15 +124,13 @@ GoRouter buildRouter(AuthBloc authBloc) {
             routes: [
               GoRoute(
                 path: ':clientId',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) => ClientDetailScreen(
                   clientId: state.pathParameters['clientId']!,
                 ),
                 routes: [
                   GoRoute(
                     path: 'machine/:machineId',
-                    parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) {
+                        builder: (context, state) {
                       final clientId = state.pathParameters['clientId']!;
                       final machineId = state.pathParameters['machineId']!;
                       return MultiBlocProvider(
@@ -204,7 +204,6 @@ GoRouter buildRouter(AuthBloc authBloc) {
             routes: [
               GoRoute(
                 path: ':billId',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) => PurchaseBillScreen(
                   billId: state.pathParameters['billId']!,
                   initial: state.extra is PurchaseBill ? state.extra as PurchaseBill : null,
@@ -222,7 +221,6 @@ GoRouter buildRouter(AuthBloc authBloc) {
             routes: [
               GoRoute(
                 path: ':challanId',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) => ChallanDetailScreen(
                   challanId: state.pathParameters['challanId']!,
                   initial: state.extra is DeliveryChallan ? state.extra as DeliveryChallan : null,
@@ -240,13 +238,25 @@ GoRouter buildRouter(AuthBloc authBloc) {
             routes: [
               GoRoute(
                 path: ':billId',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) => BillDetailScreen(
                   billId: state.pathParameters['billId']!,
                   initial: state.extra is Bill ? state.extra as Bill : null,
                 ),
               ),
             ],
+          ),
+
+          GoRoute(
+            path: '/sales',
+            pageBuilder: (context, state) => _noTransition(const SalesOverviewScreen(), state.pageKey),
+          ),
+          GoRoute(
+            path: '/quotations',
+            pageBuilder: (context, state) => _noTransition(const ComingSoonScreen(what: 'Quotation'), state.pageKey),
+          ),
+          GoRoute(
+            path: '/inventory',
+            pageBuilder: (context, state) => _noTransition(const ComingSoonScreen(what: 'Inventory'), state.pageKey),
           ),
 
           GoRoute(

@@ -77,7 +77,10 @@ class _ChallansScreenState extends State<ChallansScreen> {
       final list = await context.read<ChallansRepository>().getChallans(refresh: refresh);
       // Without it the list still works, just with no billing tags.
       final billed = await bills
-          .billed([for (final c in list) if (c.canSavePdf && !c.isVoid) c.id!])
+          .billed([
+            for (final c in list)
+              if (c.canSavePdf && !c.isVoid) c.id!
+          ])
           .then<Map<String, int>?>((m) => {for (final e in m.entries) e.key: e.value.qty})
           .catchError((_) => null);
       if (mounted) {
@@ -165,13 +168,19 @@ class _ChallansScreenState extends State<ChallansScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(hPad, isDesktop ? AppSpacing.xl : AppSpacing.md, hPad, 0),
+              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('Delivery Challans', style: theme.textTheme.headlineLarge)),
+                      Expanded(
+                          child: Text(
+                        _challans == null
+                            ? 'Delivery challans for clients'
+                            : '${all.length} challans  ·  $awaiting awaiting approval',
+                        style: theme.textTheme.bodyMedium,
+                      )),
                       if (superAdmin)
                         IconButton(
                           tooltip: 'Reset all challans (end of testing)',
@@ -189,10 +198,6 @@ class _ChallansScreenState extends State<ChallansScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  Text(
-                    _challans == null ? 'Delivery challans for clients' : '${all.length} challans  ·  $awaiting awaiting approval',
-                    style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(
@@ -322,8 +327,10 @@ class ChallanCard extends StatelessWidget {
                 child: Column(
                   children: [
                     Text('${c.date.day}', style: theme.textTheme.titleMedium?.copyWith(height: 1.1)),
-                    Text(DateFormat('MMM yy').format(c.date),
-                        style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),),
+                    Text(
+                      DateFormat('MMM yy').format(c.date),
+                      style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),
+                    ),
                   ],
                 ),
               ),
@@ -332,12 +339,14 @@ class ChallanCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${c.challanNo}  ·  ${c.clientName}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          decoration: c.isVoid ? TextDecoration.lineThrough : null,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,),
+                    Text(
+                      '${c.challanNo}  ·  ${c.clientName}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        decoration: c.isVoid ? TextDecoration.lineThrough : null,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       [if (c.fileNo != null) 'File ${c.fileNo}', summary].join('  ·  '),

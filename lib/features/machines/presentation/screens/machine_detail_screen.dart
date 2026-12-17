@@ -1,5 +1,6 @@
 // lib/features/machines/presentation/screens/machine_detail_screen.dart
 
+import '../../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -123,7 +124,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
           if (state is MachinesError) {
             return Scaffold(
               backgroundColor: AppColors.surface0,
-              appBar: AppBar(
+              appBar: ShellBar(
                 leading: BackButton(onPressed: () => Navigator.of(context).pop()),
                 title: const Text('Machine Detail'),
               ),
@@ -143,7 +144,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
             final canDelete = isAdmin || ownUnapproved;
             return Scaffold(
               backgroundColor: AppColors.surface0,
-              appBar: AppBar(
+              appBar: ShellBar(
                 leading: BackButton(onPressed: () => Navigator.of(context).pop()),
                 title: Text('${state.machine.brand} ${state.machine.model}',
                     overflow: TextOverflow.ellipsis,),

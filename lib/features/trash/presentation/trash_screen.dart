@@ -4,6 +4,7 @@
 // delete it for good. Managers / admins: deleted challans, restore only.
 // The database purges it after the retention period.
 
+import '../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -116,7 +117,7 @@ class _TrashScreenState extends State<TrashScreen> {
     final auth = context.watch<AuthBloc>().state;
     final superAdmin = auth is AuthAuthenticated && auth.profile.isSuperAdmin;
     return Scaffold(
-      appBar: AppBar(
+      appBar: ShellBar(
         leading: const SubPageBackButton(),
         title: const Text('Trash'),
         actions: [

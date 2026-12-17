@@ -1,5 +1,6 @@
 // lib/features/clients/presentation/screens/client_detail_screen.dart
 
+import '../../../../core/shell/shell_bar.dart';
 import '../../../challans/presentation/widgets/client_challans_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -207,7 +208,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
-      appBar: AppBar(
+      appBar: ShellBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.go('/clients'),

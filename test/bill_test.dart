@@ -7,8 +7,12 @@ import 'package:eam_platform/features/challans/data/challan_pdf.dart';
 import 'package:eam_platform/features/challans/data/models/delivery_challan.dart';
 import 'package:eam_platform/features/bills/data/models/bill.dart';
 import 'package:eam_platform/features/bills/data/models/company_settings.dart';
+import 'package:eam_platform/features/bills/data/receipt_pdf.dart';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:image/image.dart' as img;
+import 'package:eam_platform/features/bills/data/repositories/bills_repository.dart';
 
 Bill _unops({double vat = 0, int discount = 0, int service = 0, bool aitOnFirst = false}) => Bill(
       billNo: 'INV0001',
@@ -203,5 +207,65 @@ void main() {
       letterhead: Letterhead(image: png, topMm: 40, bottomMm: 25),
     );
     expect(latin1.decode(challan), contains('/Image'));
+  });
+
+  test('payment method, PAID seal and money receipts', () async {
+    Future<String> text(Uint8List bytes) async {
+      final pdf = PdfDocument(inputBytes: bytes);
+      final t = PdfTextExtractor(pdf).extractText();
+      pdf.dispose();
+      return t;
+    }
+
+    final row = {
+      ..._unops().toPayload(),
+      'id': 'x',
+      'bill_no': 'INV0001',
+      'approval_status': 'approved',
+      'bill_items': [for (final (n, i) in (_unops().toPayload()['items'] as List).indexed) {...i as Map<String, dynamic>, 'line_no': n + 1}],
+      'bill_payments': [
+        {'paid_on': '2026-12-10', 'amount': 1000000, 'method': 'Cheque', 'reference': 'CHQ 1'},
+        {'paid_on': '2026-12-12', 'amount': 75200, 'method': 'Cash'},
+      ],
+    };
+    expect(Bill.fromJson(row).payMethod, 'Bank'); // rows from before 032
+    final cheque = Bill.fromJson({...row, 'payment_method': 'Cheque'});
+    expect(cheque.toPayload()['payment_method'], 'Cheque');
+    final chequePdf = await buildBillPdf(cheque);
+    final t = await text(chequePdf);
+    expect(t, contains('Payment by Cheque:'));
+    expect(t, isNot(contains('Bank Details for Payment:')));
+    expect(t, contains('PARTLY PAID'));
+    expect(await text(await buildBillPdf(Bill.fromJson({...row, 'payment_method': 'Cash'}))), contains('Payment in Cash:'));
+    final unpaid = await text(await buildBillPdf(Bill.fromJson({...row, 'bill_payments': []})));
+    expect(unpaid, isNot(contains('PAID')));
+
+    // Receipts: R1 is the oldest payment.
+    final first = cheque.payments.last;
+    expect(receiptNo(cheque, first), 'INV0001-R1');
+    expect(receiptNo(cheque, cheque.payments.first), 'INV0001-R2');
+    expect(paidUpTo(cheque, first), 100000000);
+    expect(paidUpTo(cheque, cheque.payments.first), 107520000);
+    final receipt = await buildReceiptPdf(cheque, first);
+    final r = await text(receipt);
+    for (final s in ['MONEY RECEIPT', 'INV0001-R1', 'Tk 10,00,000.00', 'Cheque, CHQ 1', 'PARTLY PAID', 'TAKA: TEN LAKH ONLY.']) {
+      expect(r, contains(s));
+    }
+    final out = const String.fromEnvironment('OUT');
+    if (out.isNotEmpty) {
+      File('$out/bill_cheque.pdf').writeAsBytesSync(chequePdf);
+      File('$out/receipt.pdf').writeAsBytesSync(receipt);
+      final full = Bill.fromJson({...row, 'bill_payments': [{'paid_on': '2026-12-10', 'amount': 5575200, 'method': 'Bank transfer'}]});
+      File('$out/bill_paid.pdf').writeAsBytesSync(await buildBillPdf(full));
+    }
+  });
+
+  test('letterheads become JPEGs on white', () {
+    final clear = img.Image(width: 4, height: 4, numChannels: 4); // all see-through
+    final jpg = asJpeg(img.encodePng(clear));
+    expect(jpg.sublist(0, 2), [0xFF, 0xD8]);
+    final px = img.decodeJpg(jpg)!.getPixel(1, 1);
+    expect(px.r, greaterThan(240)); // white, not black
+    expect(identical(asJpeg(jpg), jpg), isTrue);
   });
 }

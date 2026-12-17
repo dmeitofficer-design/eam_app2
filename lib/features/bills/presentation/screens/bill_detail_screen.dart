@@ -3,6 +3,7 @@
 // One bill: the real PDF, its approval state, and the actions the
 // signed-in portal role may take.
 
+import '../../../../core/shell/shell_bar.dart';
 import 'dart:async';
 
 import 'package:printing/printing.dart';
@@ -18,8 +19,11 @@ import '../../../../core/utils/feedback.dart';
 import '../../../approvals/presentation/approval_widgets.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/data/models/user_profile.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/bill.dart';
 import '../../data/models/company_settings.dart';
+import '../../data/receipt_pdf.dart';
 import '../../data/repositories/bills_repository.dart';
 import 'bill_form_page.dart';
 import 'bills_screen.dart';
@@ -111,6 +115,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     }
   }
 
+  Future<void> _printReceipt(Bill b, BillPayment p) async {
+    setState(() => _busy = true);
+    try {
+      final bytes = await _repo.receiptPdf(b, p);
+      await Printing.layoutPdf(name: receiptNo(b, p), onLayout: (_) async => bytes);
+    } catch (e) {
+      if (mounted) AppFeedback.error(context, 'Could not print the receipt: ${ErrorFormatter.format(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _recordPayment(Bill b) async {
     final p = await showModalBottomSheet<BillPayment>(
       context: context,
@@ -187,119 +203,113 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
-      appBar: AppBar(
-        title: Text(b?.billNo ?? 'Bill'),
-        actions: b == null
-            ? null
-            : [
-                IconButton(
-                  tooltip: 'Print',
-                  icon: const Icon(Icons.print_rounded),
-                  onPressed: _busy ? null : _print,
-                ),
-                if (!b.isVoid)
-                  IconButton(
-                    tooltip: 'Edit',
-                    icon: const Icon(Icons.edit_rounded),
-                    onPressed: _busy ? null : () => _edit(b),
-                  ),
-                if ((approver && !b.isVoid && b.payments.isEmpty) || !b.everApproved)
-                  PopupMenuButton<String>(
-                    enabled: !_busy,
-                    onSelected: (v) => v == 'void' ? _void(b) : _delete(b),
-                    itemBuilder: (_) => [
-                      // A bill with payments can't be voided (the database refuses).
-                      if (approver && !b.isVoid && b.payments.isEmpty)
-                        const PopupMenuItem(value: 'void', child: Text('Void')),
-                      if (!b.everApproved) const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
-              ],
-      ),
+      appBar: ShellBar(title: Text(b?.billNo ?? 'Bill')),
       body: b == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                children: [
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 860),
+          : _body(b, me, approver, muted, [
+              DocButton(
+                label: 'Print',
+                icon: Icons.print_rounded,
+                onPressed: _busy ? null : _print,
+              ),
+              if (!b.isVoid)
+                IconButton(
+                  tooltip: 'Edit',
+                  icon: const Icon(Icons.edit_rounded),
+                  onPressed: _busy ? null : () => _edit(b),
+                ),
+              if ((approver && !b.isVoid && b.payments.isEmpty) || !b.everApproved)
+                PopupMenuButton<String>(
+                  enabled: !_busy,
+                  onSelected: (v) => v == 'void' ? _void(b) : _delete(b),
+                  itemBuilder: (_) => [
+                    // A bill with payments can't be voided (the database refuses).
+                    if (approver && !b.isVoid && b.payments.isEmpty)
+                      const PopupMenuItem(value: 'void', child: Text('Void')),
+                    if (!b.everApproved) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+            ]),
+    );
+  }
+
+  Widget _body(Bill b, UserProfile? me, bool approver, TextStyle? muted, List<Widget> actions) => RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (b.isVoid)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: Text('Void: ${b.voidReason ?? ''}', style: muted),
+                      ),
+                    if (b.isPending || b.isRejected)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: ApprovalBanner(
+                          status: b.approvalStatus,
+                          rejectionReason: b.rejectionReason,
+                          submittedBy: b.updatedByName,
+                          canReview: approver,
+                          review: ({required bool approve, String? reason}) =>
+                              _repo.review(b.id!, approve: approve, reason: reason),
+                          onReviewed: _load,
+                        ),
+                      ),
+                    if (b.canSavePdf || b.payments.isNotEmpty)
+                      _Payments(
+                        bill: b,
+                        canRecord: (me?.canRecordPayments ?? false) && b.isOwed && !_busy,
+                        canRemove: (p) => approver || (me?.canRecordPayments ?? false) && p.createdBy == me?.id,
+                        onRecord: () => _recordPayment(b),
+                        onRemove: (p) => _removePayment(b, p),
+                        onReceipt: _busy ? null : (p) => _printReceipt(b, p),
+                      ),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface1,
+                        borderRadius: AppRadius.card,
+                        border: Border.all(color: AppColors.surface2),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (b.isVoid)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                              child: Text('Void: ${b.voidReason ?? ''}', style: muted),
-                            ),
-                          if (b.isPending || b.isRejected)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                              child: ApprovalBanner(
-                                status: b.approvalStatus,
-                                rejectionReason: b.rejectionReason,
-                                submittedBy: b.updatedByName,
-                                canReview: approver,
-                                review: ({required bool approve, String? reason}) =>
-                                    _repo.review(b.id!, approve: approve, reason: reason),
-                                onReviewed: _load,
-                              ),
-                            ),
-                          if (b.canSavePdf || b.payments.isNotEmpty)
-                            _Payments(
-                              bill: b,
-                              canRecord: (me?.canRecordPayments ?? false) && b.isOwed && !_busy,
-                              canRemove: (p) => approver || (me?.canRecordPayments ?? false) && p.createdBy == me?.id,
-                              onRecord: () => _recordPayment(b),
-                              onRemove: (p) => _removePayment(b, p),
-                            ),
-                          Container(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface1,
-                              borderRadius: AppRadius.card,
-                              border: Border.all(color: AppColors.surface2),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text('${b.billNo}  ·  Tk ${taka(b.net)}',
-                                          style: Theme.of(context).textTheme.titleLarge,),
-                                    ),
-                                    BillStatusChip(bill: b),
-                                  ],
-                                ),
-                                Text('${billDate(b.date)}  ·  ${b.clientName}', style: muted),
-                                const Divider(height: AppSpacing.lg),
-                                A4Box(child: BillPdfView(bill: b)),
-                                const Divider(height: AppSpacing.lg),
-                                Text(
-                                  [
-                                    if (b.createdByName != null) 'Made by ${b.createdByName}',
-                                    if (b.updatedByName != null && b.updatedAt != null)
-                                      'last changed by ${b.updatedByName}, '
-                                          '${DateFormat('d MMM yyyy, h:mm a').format(b.updatedAt!.toLocal())}',
-                                    if (b.reviewedByName != null && !b.isPending) 'reviewed by ${b.reviewedByName}',
-                                  ].join('  ·  '),
-                                  style: muted,
-                                ),
-                              ],
-                            ),
+                          DocHeader(
+                            title: '${b.billNo}  ·  Tk ${taka(b.net)}',
+                            subtitle: '${billDate(b.date)}  ·  ${b.clientName}',
+                            actions: actions,
+                            status: BillStatusChip(bill: b),
+                          ),
+                          const Divider(height: AppSpacing.lg),
+                          A4Box(child: BillPdfView(bill: b)),
+                          const Divider(height: AppSpacing.lg),
+                          Text(
+                            [
+                              if (b.createdByName != null) 'Made by ${b.createdByName}',
+                              if (b.updatedByName != null && b.updatedAt != null)
+                                'last changed by ${b.updatedByName}, '
+                                    '${DateFormat('d MMM yyyy, h:mm a').format(b.updatedAt!.toLocal())}',
+                              if (b.reviewedByName != null && !b.isPending) 'reviewed by ${b.reviewedByName}',
+                            ].join('  ·  '),
+                            style: muted,
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-    );
-  }
+          ],
+        ),
+      );
 }
 
 /// The bill's PDF, drawn once per version of the bill.
@@ -359,12 +369,14 @@ class _Payments extends StatelessWidget {
     required this.canRemove,
     required this.onRecord,
     required this.onRemove,
+    required this.onReceipt,
   });
   final Bill bill;
   final bool canRecord;
   final bool Function(BillPayment) canRemove;
   final VoidCallback onRecord;
   final void Function(BillPayment) onRemove;
+  final void Function(BillPayment)? onReceipt;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +419,8 @@ class _Payments extends StatelessWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
-                    title: Text('Tk ${taka(p.amount)}  ·  ${p.method}${p.reference == null ? '' : '  ·  ${p.reference}'}'),
+                    title:
+                        Text('Tk ${taka(p.amount)}  ·  ${p.method}${p.reference == null ? '' : '  ·  ${p.reference}'}'),
                     subtitle: Text(
                       [
                         billDate(p.paidOn),
@@ -416,13 +429,22 @@ class _Payments extends StatelessWidget {
                       ].join('  ·  '),
                       style: muted,
                     ),
-                    trailing: canRemove(p)
-                        ? IconButton(
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Print money receipt',
+                          icon: const Icon(Icons.receipt_long_rounded),
+                          onPressed: onReceipt == null ? null : () => onReceipt!(p),
+                        ),
+                        if (canRemove(p))
+                          IconButton(
                             tooltip: 'Remove payment',
                             icon: const Icon(Icons.delete_outline_rounded),
                             onPressed: () => onRemove(p),
-                          )
-                        : null,
+                          ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -497,11 +519,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final v = double.tryParse(_amount.text.replaceAll(',', '').trim());
     final paisa = v == null ? null : (v * 100).round();
     final owed = widget.bill.outstanding;
-    setState(() => _problem = paisa == null || paisa <= 0
-        ? 'Type the amount received.'
-        : paisa > owed
-            ? 'Only Tk ${taka(owed)} is owed.'
-            : null,);
+    setState(
+      () => _problem = paisa == null || paisa <= 0
+          ? 'Type the amount received.'
+          : paisa > owed
+              ? 'Only Tk ${taka(owed)} is owed.'
+              : null,
+    );
     if (_problem != null) return;
     Navigator.pop(
       context,

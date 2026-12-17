@@ -41,11 +41,19 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <!-- PDF.js: the PDF viewer (challan preview) needs it to draw pages on web. -->
-  <script type="module" async>
-    import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.9.155/pdf.min.mjs';
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.9.155/pdf.worker.min.mjs";
+  <!-- PDF.js: the PDF viewer needs it to draw pages on web. The app starts
+       only after it loads: a viewer opened before then fails for good. -->
+  <script type="module">
+    try {
+      const pdfjsLib = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.9.155/pdf.min.mjs');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.9.155/pdf.worker.min.mjs";
+    } catch (e) {
+      console.error('PDF.js did not load; PDFs will not show.', e);
+    } finally {
+      const app = document.createElement('script');
+      app.src = 'flutter_bootstrap.js';
+      document.body.append(app);
+    }
   </script>
-  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

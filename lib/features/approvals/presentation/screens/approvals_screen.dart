@@ -1,5 +1,6 @@
 // lib/features/approvals/presentation/screens/approvals_screen.dart
 
+import '../../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -157,7 +158,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final me = auth.profile;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: ShellBar(
         leading: const SubPageBackButton(),
         title: const Text('Approvals'),
         actions: [

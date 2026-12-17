@@ -12,96 +12,81 @@ import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import '../constants/app_constants.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
-import '../../features/auth/presentation/confirm_logout.dart';
-import '../../features/config/presentation/widgets/developer_tile.dart';
 import '../../features/notifications/presentation/notifications_cubit.dart';
-import '../../features/notifications/presentation/notifications_screen.dart';
 
 // Import your Blocs/Events to access them inside the refresh action
 import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/clients/presentation/bloc/clients_bloc.dart';
+import 'app_header.dart';
 import 'offline_banner.dart';
+import 'portal.dart';
+import 'shell_bar.dart';
 import 'side_menu.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.child});
   final Widget child;
 
-  static const _destinations = [
-    _NavDest(
-      icon: Icons.grid_view_rounded,
-      svg: 'nav_dashboard',
-      label: 'Dashboard',
-      path: '/dashboard',
-    ),
-    _NavDest(
-      icon: Icons.local_hospital_rounded,
-      svg: 'nav_clients',
-      label: 'Clients',
-      path: '/clients',
-    ),
-  ];
-
-  int _selectedIndex(BuildContext context, List<_NavDest> destinations) {
-    // The router's state, not the shell's: pages pushed on top count too.
-    final location = GoRouter.of(context).state.matchedLocation;
-    final idx = destinations.indexWhere((d) => location.startsWith(d.path));
-    if (idx >= 0) return idx;
-    // Pages opened from the menu keep the Menu tab lit.
-    final inMenu = menuPaths.any(location.startsWith);
-    return inMenu ? destinations.length - 1 : 0;
-  }
-
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= AppConstants.tabletBreakpoint;
     final authState = context.watch<AuthBloc>().state;
-    final isAdmin = authState is AuthAuthenticated && authState.profile.isAdmin;
-    final canPurchases = authState is AuthAuthenticated && authState.profile.canManagePurchases;
-    final canPortal = authState is AuthAuthenticated && authState.profile.canUsePortal;
+    final me = authState is AuthAuthenticated ? authState.profile : null;
+    final isAdmin = me?.isAdmin ?? false;
+    final hasPortal = (me?.canUsePortal ?? false) || (me?.canManagePurchases ?? false);
     final awaitingReview =
         context.select<NotificationsCubit, int>((c) => c.state.awaitingReview);
+    // The router's state, not the shell's: pages pushed on top count too.
+    final location = GoRouter.of(context).state.matchedLocation;
     // Engineers, Approvals and Users live in the Menu (always last).
     final destinations = [
-      ..._destinations,
-      if (canPurchases)
-        const _NavDest(
-          icon: Icons.receipt_long_rounded,
-          svg: 'nav_purchases',
-          label: 'Purchases',
-          path: '/purchases',
-        ),
-      if (canPortal)
-        const _NavDest(
-          icon: Icons.local_shipping_rounded,
-          svg: 'nav_challans',
-          label: 'Challans',
-          path: '/challans',
-        ),
+      const _NavDest(svg: 'nav_dashboard', label: 'Dashboard', path: '/dashboard'),
+      const _NavDest(svg: 'nav_clients', label: 'Clients', path: '/clients'),
+      if (hasPortal)
+        _NavDest(svg: 'nav_challans', label: 'Portal', path: portalHome(context)),
       _NavDest(
-        icon: Icons.menu_rounded,
         svg: 'nav_menu',
         label: 'Menu',
         path: _menuPath,
         badge: isAdmin ? awaitingReview : 0,
       ),
     ];
-    final selectedIdx = _selectedIndex(context, destinations);
+    var selectedIdx = inPortal(location)
+        ? destinations.indexWhere((d) => d.label == 'Portal')
+        : destinations.indexWhere((d) => location.startsWith(d.path));
+    // Pages opened from the menu keep the Menu tab lit.
+    if (selectedIdx < 0) selectedIdx = menuPaths.any(location.startsWith) ? destinations.length - 1 : 0;
+
+    // The shell's header takes the status bar inset; pages below it don't.
+    final page = ShellScope(child: MediaQuery.removePadding(context: context, removeTop: true, child: child));
+    final header = [
+      AppTopBar(
+        title: pageTitle(location),
+        // Only pages inside a section (/bills/<id>) get "Section › page".
+        crumb: location.split('/').where((s) => s.isNotEmpty).length > 1,
+        leading: isDesktop ? null : const AppLogo(height: 30, compact: true),
+        // Phones have no sidebar: the title picks the Portal section.
+        sections: !isDesktop && inPortal(location) ? portalSections(context, location) : null,
+      ),
+      PortalTabs(location: location),
+    ];
 
     if (isDesktop) {
       return _DesktopShell(
         destinations: destinations,
         selectedIndex: selectedIdx,
-        child: child,
-      );
-    } else {
-      return _MobileShell(
-        destinations: destinations,
-        selectedIndex: selectedIdx,
-        child: child,
+        location: location,
+        header: header,
+        child: page,
       );
     }
+    return _MobileShell(
+      destinations: destinations,
+      selectedIndex: selectedIdx,
+      header: header,
+      child: page,
+    );
   }
 }
 
@@ -116,17 +101,21 @@ void _openDest(BuildContext context, _NavDest dest) {
   }
 }
 
-// ── Desktop: persistent NavigationRail ──────────────────────
+// ── Desktop: the sidebar of the desktop design ─────────────
 
 class _DesktopShell extends StatefulWidget {
   const _DesktopShell({
     required this.destinations,
     required this.selectedIndex,
+    required this.location,
+    required this.header,
     required this.child,
   });
 
   final List<_NavDest> destinations;
   final int selectedIndex;
+  final String location;
+  final List<Widget> header;
   final Widget child;
 
   @override
@@ -134,6 +123,9 @@ class _DesktopShell extends StatefulWidget {
 }
 
 class _DesktopShellState extends State<_DesktopShell> {
+  /// Portal opened or closed by hand; otherwise open while in it.
+  bool? _portalOpen;
+
   // Dynamic refresh routing execution method
   void _handleGlobalRefresh(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
@@ -144,7 +136,7 @@ class _DesktopShellState extends State<_DesktopShell> {
         const SnackBar(content: Text('Refreshing dashboard data...'), duration: Duration(milliseconds: 600)),
       );
     } else if (location.startsWith('/clients')) {
-      context.read<ClientsBloc>().add(const ClientsFetchRequested(forceRefresh: true)); 
+      context.read<ClientsBloc>().add(const ClientsFetchRequested(forceRefresh: true));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Refreshing client registries...'), duration: Duration(milliseconds: 600)),
       );
@@ -153,224 +145,71 @@ class _DesktopShellState extends State<_DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final authState = context.watch<AuthBloc>().state;
-    final profile = authState is AuthAuthenticated ? authState.profile : null;
     final isDark = ThemeController.isDarkMode;
+    final loc = widget.location;
+    final portalOpen = _portalOpen ?? inPortal(loc);
+    final sections = portalSections(context, loc);
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.surface0 : AppColors.lightSurface0,
       body: Row(
         children: [
-          // Rail Sidebar
           Container(
             width: 230,
-            color: isDark ? AppColors.surface1 : AppColors.lightSurface1,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            color: isDark ? AppColors.surface1 : const Color(0xFFF1F2F2),
+            child: ListView(
+              padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.md),
               children: [
-                const SizedBox(height: AppSpacing.xl),
-                // Brand Wrapper
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                  child: Row(
-                    children: [
-                      InkWell(
-                        onTap: () => _handleGlobalRefresh(context),
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                        splashColor: AppColors.accent.withValues(alpha: 0.3),
-                        // The logo carries the "client manager" name itself.
-                        child: SvgPicture.asset(
-                          isDark ? 'assets/icons/logo_white.svg' : 'assets/icons/logo_black.svg',
-                          height: 44,
-                          semanticsLabel: AppStrings.appName,
-                        ),
-                      ),
-                      const Spacer(),
-                      NotificationsBell(
-                        color: isDark ? AppColors.textSecondary : AppColors.lightTextSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // Core Navigation Destination Items
-                ...widget.destinations.asMap().entries.map((entry) {
-                  final idx = entry.key;
-                  final dest = entry.value;
-                  final isSelected = idx == widget.selectedIndex;
-                  return _RailItem(
-                    dest: dest,
-                    isSelected: isSelected,
-                    onTap: () => _openDest(context, dest),
-                  );
-                }),
-
-                const Spacer(),
-                
-                // ── Theme / Preferences Panel ─────────────────────
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isDark ? 'Dark Mode' : 'Light Mode',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: isDark ? AppColors.textSecondary : AppColors.lightTextSecondary,
-                        ),
-                      ),
-                      Switch.adaptive(
-                        value: isDark,
-                        activeColor: AppColors.accent,
-                        onChanged: (value) {
-                          setState(() {
-                            ThemeController.toggleTheme();
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                const Divider(indent: 16, endIndent: 16),
-
-                // ── Developer Info Section ────────────────────────
-                const DeveloperTile(),
-                
-                const Divider(indent: 16, endIndent: 16),
-
-                // ── Consolidated Account/Profile Footer ───────────
-                if (profile != null)
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      children: [
-                        // Dynamic GitHub Avatar
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16), 
-                          child: SizedBox(
-                            width: 32,
-                            height: 32,
-                            child: Image.network(
-                              'https://avatars.githubusercontent.com/u/89613146?v=4',
-                              fit: BoxFit.cover,
-                              cacheWidth: 64,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Container(
-                                  color: isDark ? AppColors.accentSurface : const Color(0xFFE0F2FE),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    (profile.fullName?.isNotEmpty == true ? profile.fullName![0] : 'U').toUpperCase(),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: const Color.fromARGB(255, 99, 198, 255),
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        // User Context Information
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                profile.displayName,
-                                style: theme.textTheme.labelMedium,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                profile.role.label.toUpperCase(),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: const Color.fromARGB(255, 99, 198, 255),
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Identity Control Menu (Change Password & Logout Actions)
-                        PopupMenuButton<String>(
-                          icon: Icon(
-                            Icons.more_vert_rounded,
-                            size: 18,
-                            color: isDark ? AppColors.textTertiary : AppColors.lightTextTertiary,
-                          ),
-                          tooltip: 'Account Options',
-                          position: PopupMenuPosition.under,
-                          onSelected: (value) {
-                            if (value == 'profile') {
-                              context.push('/profile');
-                            } else if (value == 'password') {
-                              context.push('/change-password');
-                            } else if (value == 'security') {
-                              context.push('/device-management');
-                            } else if (value == 'logout') {
-                              confirmLogout(context);
-                            }
-                          },
-                          itemBuilder: (BuildContext context) => [
-                            const PopupMenuItem<String>(
-                              value: 'profile',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.person_rounded, size: 18),
-                                  SizedBox(width: 8),
-                                  Text('My Profile'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem<String>(
-                              value: 'password',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.lock_reset_rounded, size: 18),
-                                  SizedBox(width: 8),
-                                  Text('Change Password'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem<String>(
-                              value: 'security',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.gpp_good_rounded, size: 18),
-                                  SizedBox(width: 8),
-                                  Text('Device Security'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuDivider(),
-                            const PopupMenuItem<String>(
-                              value: 'logout',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.logout_rounded, size: 18, color: Colors.redAccent),
-                                  SizedBox(width: 8),
-                                  Text('Sign Out', style: TextStyle(color: Colors.redAccent)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => _handleGlobalRefresh(context),
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                      child: const AppLogo(height: 44),
                     ),
                   ),
-                const SizedBox(height: AppSpacing.xs),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                for (final (idx, dest) in widget.destinations.indexed) ...[
+                  _RailItem(
+                    dest: dest,
+                    isSelected: idx == widget.selectedIndex && dest.label != 'Portal',
+                    trailing: dest.label == 'Portal'
+                        ? AnimatedRotation(
+                            turns: portalOpen ? 0 : -0.25,
+                            duration: const Duration(milliseconds: 200),
+                            child: const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+                          )
+                        : null,
+                    onTap: dest.label == 'Portal'
+                        ? () => setState(() => _portalOpen = !portalOpen)
+                        : () => _openDest(context, dest),
+                  ),
+                  if (dest.label == 'Portal')
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: portalOpen
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final (label, path, on) in sections)
+                                  _SubItem(label: label, selected: on, onTap: () => context.go(path)),
+                              ],
+                            )
+                          : const SizedBox(width: double.infinity),
+                    ),
+                ],
               ],
             ),
           ),
-          // Vertical layout divider separator line
-          Container(width: 1, color: isDark ? AppColors.surface2 : AppColors.lightSurface2),
-          // Primary Sub-Tree Content Viewport
           Expanded(
             child: Column(
               children: [
+                ...widget.header,
                 Expanded(child: widget.child),
                 const OfflineBanner(),
               ],
@@ -382,70 +221,96 @@ class _DesktopShellState extends State<_DesktopShell> {
   }
 }
 
+/// Dashboard, Clients, Portal, Menu: big grey labels (design: Inter Tight
+/// bold 16, #58595B); the open page gets the black tile.
 class _RailItem extends StatelessWidget {
   const _RailItem({
     required this.dest,
     required this.isSelected,
     required this.onTap,
+    this.trailing,
   });
   final _NavDest dest;
   final bool isSelected;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isDark = ThemeController.isDarkMode;
+    final grey = isDark ? AppColors.textSecondary : const Color(0xFF58595B);
+    final color = isSelected ? headerCyan : grey;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xxs,
-      ),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.sm, 2, AppSpacing.sm, 2),
       child: Material(
-        color: Colors.transparent,
+        color: isSelected ? (isDark ? AppColors.surface3 : Colors.black) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: onTap,
-          borderRadius: AppRadius.card,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.sm,
-            ),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? (isDark ? AppColors.accentSurface : const Color(0xFFE0F2FE))
-                  : Colors.transparent,
-              borderRadius: AppRadius.card,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  dest.icon,
-                  size: 20,
-                  color: isSelected
-                      ? const Color.fromARGB(255, 99, 211, 255)
-                      : (isDark ? AppColors.textTertiary : AppColors.lightTextTertiary),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    dest.label,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: isSelected
-                          ? const Color.fromARGB(255, 56, 199, 255)
-                          : (isDark ? AppColors.textSecondary : AppColors.lightTextSecondary),
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 10),
+            child: IconTheme(
+              data: IconThemeData(color: color),
+              child: Row(
+                children: [
+                  // Same drawings as the phone's bottom bar.
+                  SvgPicture.asset(
+                    'assets/icons/dashboard/${dest.svg}.svg',
+                    height: 26,
+                    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      dest.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.interTight(fontSize: 19, fontWeight: FontWeight.w700, color: color),
                     ),
                   ),
-                ),
-                if (dest.badge > 0)
-                  Badge(
-                    label: Text('${dest.badge}'),
-                    backgroundColor: AppColors.warning,
-                  ),
-              ],
+                  if (trailing != null) ...[const SizedBox(width: 6), trailing!],
+                  if (dest.badge > 0) ...[
+                    const Spacer(),
+                    Badge(label: Text('${dest.badge}'), backgroundColor: AppColors.warning),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sales / Purchases / Inventory under Portal; the open one is a black
+/// tile with cyan text running to the sidebar's edge.
+class _SubItem extends StatelessWidget {
+  const _SubItem({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = ThemeController.isDarkMode;
+    return Padding(
+      padding: const EdgeInsets.only(left: 56, top: 3, bottom: 3),
+      child: Material(
+        color: selected ? (isDark ? AppColors.surface3 : Colors.black) : Colors.transparent,
+        borderRadius: const BorderRadius.horizontal(left: Radius.circular(6)),
+        child: InkWell(
+          onTap: selected ? null : onTap,
+          borderRadius: const BorderRadius.horizontal(left: Radius.circular(6)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
+            child: Text(
+              label,
+              style: GoogleFonts.interTight(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: selected ? headerCyan : (isDark ? AppColors.textSecondary : const Color(0xFF606060)),
+              ),
             ),
           ),
         ),
@@ -460,11 +325,13 @@ class _MobileShell extends StatelessWidget {
   const _MobileShell({
     required this.destinations,
     required this.selectedIndex,
+    required this.header,
     required this.child,
   });
 
   final List<_NavDest> destinations;
   final int selectedIndex;
+  final List<Widget> header;
   final Widget child;
 
   @override
@@ -472,7 +339,7 @@ class _MobileShell extends StatelessWidget {
     final isDark = ThemeController.isDarkMode;
     return Scaffold(
       backgroundColor: isDark ? AppColors.surface0 : AppColors.lightSurface0,
-      body: child,
+      body: Column(children: [...header, Expanded(child: child)]),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -645,14 +512,12 @@ class _BarItemState extends State<_BarItem> {
 
 class _NavDest {
   const _NavDest({
-    required this.icon,
     required this.svg,
     required this.label,
     required this.path,
     this.badge = 0,
   });
   final int badge;
-  final IconData icon;
 
   /// Bottom bar icon in assets/icons/dashboard.
   final String svg;

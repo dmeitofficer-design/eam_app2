@@ -5,6 +5,8 @@
 // the approval and quantity rules on the server.
 
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as img;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/cache/offline_cache.dart';
@@ -14,6 +16,7 @@ import '../bill_pdf.dart';
 import '../letterhead.dart';
 import '../models/bill.dart';
 import '../models/company_settings.dart';
+import '../receipt_pdf.dart';
 
 /// How much of one challan line is already on (non-void) bills.
 class Billed {
@@ -43,11 +46,15 @@ class BillsRepository {
 
   // shortcut: loads every bill for local search; page it once there are thousands.
   Future<List<Bill>> getBills({bool refresh = true}) async {
-    final data = await OfflineCache.get('bills', refresh: refresh, () => _client
-        .from('bills')
-        .select(Bill.select)
-        .order('bill_date', ascending: false)
-        .order('bill_no', ascending: false),);
+    final data = await OfflineCache.get(
+      'sales-bills',
+      refresh: refresh,
+      () => _client
+          .from('bills')
+          .select(Bill.select)
+          .order('bill_date', ascending: false)
+          .order('bill_no', ascending: false),
+    );
     return [for (final e in data as List) Bill.fromJson(e as Map<String, dynamic>)];
   }
 
@@ -80,7 +87,7 @@ class BillsRepository {
   /// Creates ([id] null) or replaces a bill; returns its id.
   Future<String> save(String? id, Bill b) async {
     final saved = await _client.rpc('save_bill', params: {'p_id': id, 'p': b.toPayload()});
-    OfflineCache.invalidate('bill');
+    OfflineCache.invalidate('sales-bills');
     return saved as String;
   }
 
@@ -89,17 +96,21 @@ class BillsRepository {
 
   Future<void> voidBill(String id, String reason) async {
     await _client.rpc('void_bill', params: {'p_id': id, 'reason': reason});
-    OfflineCache.invalidate('bill');
+    OfflineCache.invalidate('sales-bills');
   }
 
   Future<void> delete(String id) async {
     await _client.rpc('delete_bill', params: {'p_id': id});
-    OfflineCache.invalidate('bill');
+    OfflineCache.invalidate('sales-bills');
   }
 
   /// Today's company details; the defaults if they can't be read.
-  Future<CompanySettings> getSettings() async {
-    final data = await OfflineCache.get('bill-settings', () => _client.from('company_settings').select().maybeSingle());
+  Future<CompanySettings> getSettings({bool refresh = true}) async {
+    final data = await OfflineCache.get(
+      'bill-settings',
+      () => _client.from('company_settings').select().maybeSingle(),
+      refresh: refresh,
+    );
     return data == null ? CompanySettings.fallback : CompanySettings.fromJson(data as Map<String, dynamic>);
   }
 
@@ -115,23 +126,25 @@ class BillsRepository {
     final data = await _client.rpc('last_bill_prices') as List;
     final out = <String, List<LastPrice>>{};
     for (final r in data.cast<Map<String, dynamic>>()) {
-      (out[r['item_key'] as String] ??= []).add(LastPrice(
-        r['client_name'] as String,
-        (num.parse('${r['unit_price']}') * 100).round(),
-        r['bill_no'] as String,
-      ),);
+      (out[r['item_key'] as String] ??= []).add(
+        LastPrice(
+          r['client_name'] as String,
+          (num.parse('${r['unit_price']}') * 100).round(),
+          r['bill_no'] as String,
+        ),
+      );
     }
     return out;
   }
 
   Future<void> addPayment(String billId, BillPayment p) async {
     await _client.rpc('add_bill_payment', params: {'p_bill': billId, 'p': p.toPayload()});
-    OfflineCache.invalidate('bills');
+    OfflineCache.invalidate('sales-bills');
   }
 
   Future<void> deletePayment(String id) async {
     await _client.rpc('delete_bill_payment', params: {'p_id': id});
-    OfflineCache.invalidate('bills');
+    OfflineCache.invalidate('sales-bills');
   }
 
   // ── Letterhead and PDFs (migration 030) ─────────────────────
@@ -141,8 +154,9 @@ class BillsRepository {
 
   /// Today's settings, or none when they can't be read (offline before
   /// they were ever loaded, or migrations 028 / 030 not live yet).
+  // shortcut: reuses this session's copy (saving here drops it); another admin's change shows after a restart.
   Future<CompanySettings> _settingsOrDefault() =>
-      getSettings().catchError((Object _) => CompanySettings.fallback);
+      getSettings(refresh: false).catchError((Object _) => CompanySettings.fallback);
 
   /// The header and footer room [s] keeps on bills ([bill]) or challans,
   /// with its letterhead image when that's on.
@@ -156,14 +170,21 @@ class BillsRepository {
     );
   }
 
+  /// As a JPEG: a PNG letterhead makes every PDF take ~1 s longer to draw.
   Future<Uint8List> letterheadImage(String path) async =>
-      _images[path] ??= await _client.storage.from('letterheads').download(path);
+      _images[path] ??= await compute(asJpeg, await _client.storage.from('letterheads').download(path));
 
   /// The bill as printed: with the company details and letterhead it was
   /// saved with, or [settings] (default: today's) for a bill being typed.
   Future<Uint8List> billPdf(Bill b, {CompanySettings? settings}) async {
     final now = settings ?? await _settingsOrDefault();
     return buildBillPdf(b, settings: now, letterhead: await letterheadFor(b.company ?? now, bill: true));
+  }
+
+  /// A money receipt for [p], on the bill's letterhead.
+  Future<Uint8List> receiptPdf(Bill b, BillPayment p) async {
+    final now = await _settingsOrDefault();
+    return buildReceiptPdf(b, p, settings: now, letterhead: await letterheadFor(b.company ?? now, bill: true));
   }
 
   /// The challan as printed, on today's letterhead if it's on for challans.
@@ -181,4 +202,14 @@ class BillsRepository {
     _images[path] = bytes;
     return path;
   }
+}
+
+/// [bytes] as a JPEG on white (JPEGs have no see-through parts); a JPEG
+/// or anything unreadable comes back as it was.
+Uint8List asJpeg(Uint8List bytes) {
+  final isJpeg = bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+  final picture = isJpeg ? null : img.decodeImage(bytes);
+  if (picture == null) return bytes;
+  final white = img.Image(width: picture.width, height: picture.height)..clear(img.ColorRgb8(255, 255, 255));
+  return img.encodeJpg(img.compositeImage(white, picture), quality: 90);
 }

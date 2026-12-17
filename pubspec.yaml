@@ -2,7 +2,7 @@ name: eam_platform
 description: Enterprise Asset Management Platform for Medical Equipment
 
 publish_to: 'none'
-version: 1.1.20+39
+version: 1.1.21+40
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -48,6 +48,7 @@ dependencies:
   package_info_plus: ^10.2.0
   ota_update: ^7.1.0
   image_picker: ^1.2.4
+  image: ^4.9.1
   google_mlkit_text_recognition: ^1.0.3
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
