@@ -3,11 +3,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/design_type.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/presentation/bloc/auth_bloc.dart';
 import '../data/repositories/approvals_repository.dart';
+import '../../../shared/widgets/design_kit.dart';
 
 /// Delete flow shared by every screen:
 /// - super admin: confirm, then [deleteNow]
@@ -128,39 +130,46 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final text = DesignType.elms(15, DesignInk.primary, FontWeight.w400);
     return AlertDialog(
-      backgroundColor: AppColors.surface1,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.dialog),
-      title: Text(widget.title),
+      backgroundColor: DesignLook.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+      title: Text(widget.title, style: DesignType.oddlini(20, DesignInk.primary)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.message),
+          Text(widget.message, style: text.copyWith(color: DesignInk.subtitle, height: 1.4)),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _ctrl,
             autofocus: true,
             maxLines: 3,
             minLines: 1,
-            decoration: InputDecoration(hintText: widget.hint),
+            style: text,
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              hintStyle: text.copyWith(color: DesignInk.subtitle),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: AppRadius.inputField,
+                borderSide: BorderSide(color: DesignLook.link, width: 1.5),
+              ),
+            ),
           ),
         ],
       ),
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: () => Navigator.of(context).pop(),
+          style: DesignLook.outlinePill(DesignInk.primary),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(_ctrl.text),
-          style: widget.destructive
-              ? ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 44),
-                )
-              : ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+          style: DesignLook.pill(widget.destructive ? DesignLook.destroy : DesignLook.action),
           child: Text(widget.confirmLabel),
         ),
       ],

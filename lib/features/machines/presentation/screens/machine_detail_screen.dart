@@ -804,7 +804,7 @@ class _PurchasedPartsCardState extends State<_PurchasedPartsCard> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: AppSpacing.xxs),
-                            WarrantyPill(item: p.item),
+                            WarrantyLabel(item: p.item),
                           ],
                         ),
                       ),

@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../../clients/data/models/hospital_client.dart';
 import '../../../clients/data/repositories/clients_repository.dart';
 import '../../../machines/data/models/installed_machine.dart';
@@ -21,32 +23,70 @@ final _date = DateFormat('d MMM yyyy');
 String formatTaka(num v) => 'Tk ${_taka.format(v)}';
 String formatBillDate(DateTime d) => _date.format(d);
 
+/// Serial numbers: equal-width digits and a slashed zero, so 0 and O differ.
+TextStyle get serialStyle => DesignType.elms(15, DesignInk.primary, FontWeight.w500)
+    .copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.slashedZero()]);
+
+/// Bottom sheet of the purchase pages. [builder] gets a scroll controller
+/// when the sheet is [tall] (it can then be dragged to size).
+Future<T?> showPurchaseSheet<T>(
+  BuildContext context,
+  Widget Function(ScrollController? scroll) builder, {
+  bool tall = false,
+}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: DesignLook.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
+      builder: (_) => DesignFormTheme(
+        child: tall
+            ? DraggableScrollableSheet(
+                expand: false,
+                initialChildSize: 0.85,
+                minChildSize: 0.5,
+                maxChildSize: 0.95,
+                builder: (_, scroll) => builder(scroll),
+              )
+            : builder(null),
+      ),
+    );
+
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(color: DesignInk.primary.withValues(alpha: 0.2), borderRadius: AppRadius.chip),
+        ),
+      );
+}
+
 /// Warranty status of a bill line: "Until 26 Sep 2029", "Expired", "Lifetime", "No warranty".
-class WarrantyPill extends StatelessWidget {
-  const WarrantyPill({super.key, required this.item});
+class WarrantyLabel extends StatelessWidget {
+  const WarrantyLabel({super.key, required this.item});
   final PurchaseItem item;
 
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (item.warrantyState) {
-      WarrantyState.active => ('Until ${formatBillDate(item.warrantyUntil!)}', AppColors.success),
-      WarrantyState.expired => ('Expired ${formatBillDate(item.warrantyUntil!)}', AppColors.error),
-      WarrantyState.lifetime => ('Lifetime warranty', AppColors.success),
-      WarrantyState.none => ('No warranty', AppColors.textTertiary),
+      WarrantyState.active => ('Warranty until ${formatBillDate(item.warrantyUntil!)}', DesignLook.approveText),
+      WarrantyState.expired => ('Warranty expired ${formatBillDate(item.warrantyUntil!)}', DesignLook.dangerText),
+      WarrantyState.lifetime => ('Lifetime warranty', DesignLook.approveText),
+      WarrantyState.none => ('No warranty', DesignInk.subtitle),
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.chip,
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
-      ),
+    return Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: DesignType.elms(14, color, FontWeight.w400),
     );
   }
 }
@@ -61,27 +101,18 @@ Future<MachinePick?> showMachinePicker(
   required String title,
   bool allowUnlink = false,
 }) {
-  return showModalBottomSheet<MachinePick>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: AppColors.surface1,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+  final clients = context.read<ClientsRepository>();
+  final machines = context.read<MachinesRepository>();
+  return showPurchaseSheet<MachinePick>(
+    context,
+    (scroll) => _MachinePicker(
+      title: title,
+      allowUnlink: allowUnlink,
+      scroll: scroll!,
+      clients: clients,
+      machines: machines,
     ),
-    builder: (_) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (sheetContext, scroll) => _MachinePicker(
-        title: title,
-        allowUnlink: allowUnlink,
-        scroll: scroll,
-        clients: context.read<ClientsRepository>(),
-        machines: context.read<MachinesRepository>(),
-      ),
-    ),
+    tall: true,
   );
 }
 
@@ -153,20 +184,20 @@ class _MachinePickerState extends State<_MachinePicker> {
 
     Widget body;
     if (_error != null) {
-      body = Center(child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.error)));
+      body = Center(child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: DesignLook.dangerText)));
     } else if (client == null && _clients == null || client != null && _machineList == null) {
       body = const Center(child: CircularProgressIndicator());
     } else if (client == null) {
       body = clients.isEmpty
-          ? Center(child: Text('No clients match "$_query".', style: theme.textTheme.bodyMedium))
+          ? Center(child: Text('No clients match "$_query"', style: theme.textTheme.bodyMedium))
           : ListView.builder(
               controller: widget.scroll,
               itemCount: clients.length,
               itemBuilder: (_, i) => ListTile(
-                leading: const Icon(Icons.local_hospital_rounded),
+                leading: const Icon(Icons.local_hospital_outlined),
                 title: Text(clients[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                  [clients[i].district, clients[i].division.label].where((s) => s.isNotEmpty).join(' · '),
+                  {clients[i].district, clients[i].division.label}.where((s) => s.isNotEmpty).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -175,7 +206,7 @@ class _MachinePickerState extends State<_MachinePicker> {
               ),
             );
     } else if (_machineList!.isEmpty) {
-      body = Center(child: Text('${client.name} has no machines yet.', style: theme.textTheme.bodyMedium));
+      body = Center(child: Text('${client.name} has no machines yet', style: theme.textTheme.bodyMedium));
     } else {
       body = ListView.builder(
         controller: widget.scroll,
@@ -183,7 +214,7 @@ class _MachinePickerState extends State<_MachinePicker> {
         itemBuilder: (_, i) {
           final m = _machineList![i];
           return ListTile(
-            leading: const Icon(Icons.precision_manufacturing_rounded),
+            leading: const Icon(Icons.precision_manufacturing_outlined),
             title: Text('${m.brand} ${m.model}', maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(
               [m.machineType.label, if (m.serialNumber?.isNotEmpty ?? false) 'S/N ${m.serialNumber}',
@@ -203,14 +234,9 @@ class _MachinePickerState extends State<_MachinePicker> {
 
     return Column(
       children: [
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(color: AppColors.surface3, borderRadius: AppRadius.chip),
-        ),
+        const SheetHandle(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.sm, AppSpacing.md, 0),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.xxs, 0, AppSpacing.md, 0),
           child: Row(
             children: [
               if (client != null)
@@ -227,7 +253,7 @@ class _MachinePickerState extends State<_MachinePicker> {
               Expanded(
                 child: Text(
                   client?.name ?? widget.title,
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.titleMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -237,16 +263,19 @@ class _MachinePickerState extends State<_MachinePicker> {
                   onPressed: () => Navigator.pop<MachinePick>(context, (machineId: null, label: null)),
                   icon: const Icon(Icons.link_off_rounded, size: 18),
                   label: const Text('Unlink'),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                  style: TextButton.styleFrom(foregroundColor: DesignLook.dangerText),
                 ),
             ],
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
-          child: Text(
-            client == null ? 'Choose the client, then the machine.' : 'Choose the machine.',
-            style: theme.textTheme.bodySmall,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              client == null ? 'Choose the client, then the machine' : 'Choose the machine',
+              style: theme.textTheme.bodySmall,
+            ),
           ),
         ),
         if (client == null && _clients != null)
@@ -255,8 +284,8 @@ class _MachinePickerState extends State<_MachinePicker> {
             child: TextField(
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
-                hintText: 'Search clients…',
-                prefixIcon: Icon(Icons.search_rounded, color: AppColors.textTertiary, size: 20),
+                hintText: 'Search clients',
+                prefixIcon: Icon(Icons.search_rounded, color: DesignInk.subtitle, size: 20),
               ),
             ),
           ),

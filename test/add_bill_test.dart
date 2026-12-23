@@ -158,7 +158,7 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('TEXT FOUND ON THE BILL'), findsOneWidget);
+      expect(find.text('Text found on the bill'), findsOneWidget);
       expect(find.text('01240525140889'), findsWidgets);
       expect(find.text('Copy all'), findsOneWidget);
     });
@@ -185,7 +185,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Check this item'), findsOneWidget);
       expect(find.textContaining('Off by Tk 100'), findsOneWidget);
-      expect(find.text('1 serials but qty is 2'), findsOneWidget);
+      expect(find.text('1 serial but qty is 2'), findsOneWidget);
     });
 
     testWidgets('manual: Save needs vendor, bill no and date', (tester) async {
@@ -193,7 +193,7 @@ void main() {
       await tester.ensureVisible(find.text('Save bill'));
       await tester.tap(find.text('Save bill'));
       await tester.pump();
-      expect(find.text('Enter the vendor.'), findsOneWidget);
+      expect(find.text('Enter the vendor'), findsOneWidget);
       expect(repo.saved, isNull);
     });
   });

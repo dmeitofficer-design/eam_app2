@@ -10,8 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/models/bill.dart';
 import '../../data/repositories/bills_repository.dart';
@@ -115,13 +117,13 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
     final bottom = double.tryParse(_lhBottom.text.trim());
     String? problem;
     if (vat == null || vat < 0 || vat > 100 || ait == null || ait < 0 || ait > 100) {
-      problem = 'VAT and AIT must be numbers from 0 to 100.';
+      problem = 'VAT and AIT must be numbers from 0 to 100';
     } else if (top == null || top < 0 || top > 150 || bottom == null || bottom < 0 || bottom > 150) {
-      problem = 'Header and footer room must be 0 to 150 mm.';
+      problem = 'Header and footer room must be 0 to 150 mm';
     } else if (_f.entries.any((e) => e.value.text.trim().isEmpty)) {
-      problem = 'Fill in every field: they all print on the bill.';
+      problem = 'Fill in every field: they all print on the bill';
     } else if ((_lhOnBills || _lhOnChallans) && _lhPath == null) {
-      problem = 'Upload a letterhead before turning it on.';
+      problem = 'Upload a letterhead before turning it on';
     }
     if (problem != null) {
       AppFeedback.warning(context, problem);
@@ -219,207 +221,268 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
     );
   }
 
-  Widget _mm(TextEditingController c, String label) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: TextField(
-          controller: c,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: label, suffixText: 'mm'),
-        ),
+  Widget _mm(TextEditingController c, String label) => TextField(
+        controller: c,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label, suffixText: 'mm'),
       );
 
-  Widget _switch(String title, bool value, ValueChanged<bool> onChanged) => Material(
-        type: MaterialType.transparency,
-        child: SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(title),
-          value: value,
-          onChanged: onChanged,
-        ),
+  Widget _switch(String title, bool value, ValueChanged<bool> onChanged, {String? subtitle}) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle),
+        value: value,
+        onChanged: onChanged,
       );
 
-  Widget _field(String k, String label, {bool number = false, String? helper}) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: TextField(
-          controller: _f[k],
-          keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
-          decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2),
-        ),
+  Widget _field(String k, String label, {bool number = false, bool wrap = false, String? helper}) => TextField(
+        controller: _f[k],
+        keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        maxLines: wrap ? null : 1,
+        // Long text wraps on screen but stays one line of the bill.
+        inputFormatters: [if (wrap) FilteringTextInputFormatter.singleLineFormatter],
+        decoration: InputDecoration(labelText: label, helperText: helper),
       );
 
-  Widget _section(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.md),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: AppRadius.card,
-          border: Border.all(color: AppColors.surface2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _section(String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: DesignFormSection(
+          title: title,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            ...children,
+            for (final (i, child) in children.indexed) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.sm),
+              child,
+            ],
           ],
         ),
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      backgroundColor: AppColors.surface0,
+      appBar: AppBar(
         backgroundColor: AppColors.surface0,
-        appBar: AppBar(
-          title: const Text('Company settings'),
-        ),
-        body: _error != null
-            ? Center(child: Text(_error!))
-            : _loaded == null
-                ? const Center(child: CircularProgressIndicator())
-                : ListView(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    children: [
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 700),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Printed on bills (the letterhead also on challans). '
-                                'A saved bill keeps the details it was saved with.'
-                                '${_loaded!.updatedByName == null ? '' : '  Last changed by ${_loaded!.updatedByName}.'}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              _section('Company', [_field('company', 'Company name (For … on the signature)')]),
-                              _section('Bank details for payment', [
-                                _field('accName', 'Account name'),
-                                _field('accNo', 'Account no.'),
-                                _field('bank', 'Bank name'),
-                                _field('branch', 'Branch'),
-                                _field('routing', 'Routing no. / Swift code'),
-                              ]),
-                              _section('Authorised signatory', [
-                                _field('sigName', 'Name'),
-                                _field('sigTitle', 'Title', helper: 'e.g. Accounts Officer'),
-                                _field('sigPhone', 'Cell'),
-                              ]),
-                              _section('Tax', [
-                                _field('vat', 'VAT % for new bills', number: true),
-                                // Transparent Material: the tap ripple shows on the section's colour.
-                                Material(
-                                  type: MaterialType.transparency,
-                                  child: SwitchListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: const Text('Fix VAT'),
-                                    subtitle: const Text('Bills must use this VAT %; nobody can change it on a bill.'),
-                                    value: _vatLocked,
-                                    onChanged: (v) => setState(() => _vatLocked = v),
-                                  ),
-                                ),
-                                _field(
-                                  'ait',
-                                  'AIT/AT % for new bills',
-                                  number: true,
-                                  helper: 'Deducted on the lines ticked AIT; can be changed per bill.',
-                                ),
-                              ]),
-                              _section('Letterhead', [
-                                Text(
-                                  'A full A4 page picture (PNG or JPG, about 1240 × 1754 pixels or more) with your '
-                                  'header and footer. Bills and challans print on top of it.',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 90,
-                                      height: 127,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        border: Border.all(color: AppColors.surface3),
-                                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: _lhImage != null
-                                          ? Image.memory(_lhImage!, fit: BoxFit.fill)
-                                          : Center(
-                                              child: Text(
-                                                _lhPath == null ? 'None' : '…',
-                                                style: Theme.of(context).textTheme.bodySmall,
-                                              ),
-                                            ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: Wrap(
-                                        spacing: AppSpacing.sm,
-                                        runSpacing: AppSpacing.sm,
-                                        children: [
-                                          OutlinedButton.icon(
-                                            onPressed: _uploading ? null : _upload,
-                                            icon: const Icon(Icons.upload_rounded),
-                                            label: Text(
-                                              _uploading
-                                                  ? 'Uploading…'
-                                                  : _lhPath == null
-                                                      ? 'Upload'
-                                                      : 'Replace',
-                                            ),
-                                          ),
-                                          if (_lhPath != null) ...[
-                                            OutlinedButton.icon(
-                                              onPressed: _tryIt,
-                                              icon: const Icon(Icons.visibility_rounded),
-                                              label: const Text('Try on a bill'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () => setState(() {
-                                                _lhPath = null;
-                                                _lhImage = null;
-                                                _lhOnBills = false;
-                                                _lhOnChallans = false;
-                                              }),
-                                              child: const Text('Remove'),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                _switch(
-                                  'On bills',
-                                  _lhOnBills,
-                                  (v) => setState(() => _lhOnBills = v && _lhPath != null),
-                                ),
-                                _switch(
-                                  'On challans',
-                                  _lhOnChallans,
-                                  (v) => setState(() => _lhOnChallans = v && _lhPath != null),
-                                ),
-                                // Kept blank on every bill and challan, letterhead or not.
-                                _mm(_lhTop, 'Header room on every page (from the top edge)'),
-                                _mm(_lhBottom, 'Footer room on every page (from the bottom edge)'),
-                              ]),
-                              ElevatedButton.icon(
-                                onPressed: _saving ? null : _save,
-                                icon: const Icon(Icons.check_rounded),
-                                label: Text(_saving ? 'Saving…' : 'Save settings'),
-                                style: ElevatedButton.styleFrom(
-                                  minimumSize: const Size(0, 52),
-                                  shape: const StadiumBorder(),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xl),
-                            ],
-                          ),
-                        ),
+        title: Text('Company settings', style: text.titleMedium),
+      ),
+      body: _error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Text(_error!, textAlign: TextAlign.center, style: text.bodyLarge),
+              ),
+            )
+          : _loaded == null
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 700),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _form(text),
                       ),
-                    ],
+                    ),
                   ),
+                ),
+    );
+  }
+
+  List<Widget> _form(TextTheme text) => [
+        Text(
+          'These details print on bills, and the letterhead on challans too. '
+          'A saved bill keeps the details it was saved with.',
+          style: text.bodySmall,
+        ),
+        if (_loaded!.updatedByName != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text('Last changed by ${_loaded!.updatedByName}', style: text.bodySmall),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        _section('Company', [
+          _field('company', 'Company name', helper: 'Printed as "For …" above the signature'),
+        ]),
+        _section('Bank details for payment', [
+          _field('accName', 'Account name'),
+          _field('accNo', 'Account no.'),
+          _field('bank', 'Bank name'),
+          _field('branch', 'Branch', wrap: true),
+          _field('routing', 'Routing no. / Swift code'),
+        ]),
+        _section('Authorised signatory', [
+          _field('sigName', 'Name'),
+          _field('sigTitle', 'Title'),
+          _field('sigPhone', 'Cell'),
+        ]),
+        _section('Tax', [
+          _field('vat', 'VAT % for new bills', number: true),
+          _switch(
+            'Fix VAT',
+            _vatLocked,
+            (v) => setState(() => _vatLocked = v),
+            subtitle: 'Every bill uses this VAT %, and nobody can change it on a bill',
+          ),
+          _field(
+            'ait',
+            'AIT/AT % for new bills',
+            number: true,
+            helper: 'Deducted on the lines ticked AIT, and can be changed per bill',
+          ),
+        ]),
+        _section('Letterhead', [
+          Text(
+            'A full A4 page picture (PNG or JPG, about 1240 × 1754 pixels or more) with your '
+            'header and footer. Bills and challans print on top of it.',
+            style: text.bodySmall,
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _LetterheadSheet(image: _lhImage, uploaded: _lhPath != null, top: _lhTop, bottom: _lhBottom),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _mm(_lhTop, 'Header room'),
+                    const SizedBox(height: AppSpacing.sm),
+                    _mm(_lhBottom, 'Footer room'),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('Kept blank on every page, with or without a letterhead', style: text.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _uploading ? null : _upload,
+                icon: const Icon(Icons.upload_outlined, size: 20),
+                label: Text(
+                  _uploading
+                      ? 'Uploading…'
+                      : _lhPath == null
+                          ? 'Upload'
+                          : 'Replace',
+                ),
+              ),
+              if (_lhPath != null) ...[
+                OutlinedButton.icon(
+                  onPressed: _tryIt,
+                  icon: const Icon(Icons.visibility_outlined, size: 20),
+                  label: const Text('Try on a bill'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _lhPath = null;
+                    _lhImage = null;
+                    _lhOnBills = false;
+                    _lhOnChallans = false;
+                  }),
+                  style: TextButton.styleFrom(
+                    foregroundColor: DesignLook.dangerText,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                  child: const Text('Remove'),
+                ),
+              ],
+            ],
+          ),
+          Column(
+            children: [
+              _switch('On bills', _lhOnBills, (v) => setState(() => _lhOnBills = v && _lhPath != null)),
+              _switch('On challans', _lhOnChallans, (v) => setState(() => _lhOnChallans = v && _lhPath != null)),
+            ],
+          ),
+        ]),
+        const SizedBox(height: AppSpacing.xs),
+        ElevatedButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded, size: 20),
+          label: Text(_saving ? 'Saving…' : 'Save settings'),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+      ];
+}
+
+/// The letterhead as an A4 sheet, with the room kept blank at the top and
+/// bottom marked on it as it is typed.
+class _LetterheadSheet extends StatelessWidget {
+  const _LetterheadSheet({required this.image, required this.uploaded, required this.top, required this.bottom});
+  final Uint8List? image;
+  final bool uploaded;
+  final TextEditingController top;
+  final TextEditingController bottom;
+
+  static const _width = 152.0;
+  static const _perMm = _width / 210;
+
+  // The sheet is white paper in both themes, so its marks don't change either.
+  static const _ink = Color(0xFF2A719E);
+
+  Widget _room(TextEditingController c, {required bool header}) {
+    final mm = (double.tryParse(c.text.trim()) ?? 0).clamp(0, 150).toDouble();
+    final band = Container(
+      height: mm * _perMm,
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.16),
+        border: header
+            ? const Border(bottom: BorderSide(color: _ink))
+            : const Border(top: BorderSide(color: _ink)),
+      ),
+    );
+    final label = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Text('${c.text.trim()} mm', style: DesignType.elms(12, _ink, FontWeight.w500)),
+    );
+    return Positioned(
+      top: header ? 0 : null,
+      bottom: header ? null : 0,
+      left: 0,
+      right: 0,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: header ? [band, label] : [label, band],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: _width,
+        height: 297 * _perMm,
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(color: DesignInk.primary.withValues(alpha: 0.16)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
+        clipBehavior: Clip.antiAlias,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([top, bottom]),
+          builder: (_, __) => Stack(
+            fit: StackFit.expand,
+            children: [
+              if (image != null)
+                Image.memory(image!, fit: BoxFit.fill, semanticLabel: 'Letterhead')
+              else
+                Center(
+                  child: Text(
+                    uploaded ? 'No preview' : 'No letterhead',
+                    style: DesignType.elms(13, const Color(0xFF6D6E71), FontWeight.w400),
+                  ),
+                ),
+              _room(top, header: true),
+              _room(bottom, header: false),
+            ],
+          ),
+        ),
       );
 }

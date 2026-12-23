@@ -108,10 +108,13 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ThemeController.themeModeNotifier.addListener(_onThemeChanged);
     // 🌟 Safely kick off token validation sequence after initial layout evaluation context is established
     _authBloc.add(AuthStarted());
     _push.init();
   }
+
+  void _onThemeChanged() => ThemeController.redrawAll(context);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -125,6 +128,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ThemeController.themeModeNotifier.removeListener(_onThemeChanged);
     _push.dispose();
     _authBloc.close(); //[cite: 6]
     super.dispose(); //[cite: 6]

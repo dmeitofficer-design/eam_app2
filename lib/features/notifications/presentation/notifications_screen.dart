@@ -6,12 +6,23 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/design_type.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/design_kit.dart';
 import '../data/notifications_repository.dart';
 import 'notifications_cubit.dart';
 import 'push_notifications.dart';
 import '../../../core/shell/sub_page.dart';
+
+/// Heading a notification is listed under.
+String notificationDay(DateTime at, DateTime now) {
+  final day = DateUtils.dateOnly(at);
+  if (!day.isBefore(DateUtils.dateOnly(now))) return 'Today';
+  if (day == DateTime(now.year, now.month, now.day - 1)) return 'Yesterday';
+  return 'Earlier';
+}
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -47,12 +58,27 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _clearAll() async {
+    final cubit = context.read<NotificationsCubit>();
+    final ok = await ConfirmDialog.show(
+      context,
+      title: 'Clear all notifications?',
+      message: 'They are deleted for good. Approvals and requests still waiting are not affected.',
+      confirmLabel: 'Clear all',
+      destructive: true,
+    );
+    if (ok) await _guard(cubit.clearAll);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<NotificationsCubit>();
     final push = context.read<PushNotifications>();
 
+    final menuText = DesignType.elms(15, DesignInk.primary, FontWeight.w400);
+
     return Scaffold(
+      backgroundColor: AppColors.surface0,
       appBar: ShellBar(
         leading: const SubPageBackButton(),
         title: const Text('Notifications'),
@@ -62,49 +88,70 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               enabled: state.items.isNotEmpty,
               onSelected: (value) {
                 if (value == 'read') _guard(cubit.markAllRead);
-                if (value == 'clear') _guard(cubit.clearAll);
+                if (value == 'clear') _clearAll();
               },
               itemBuilder: (_) => [
                 if (state.unread > 0)
-                  const PopupMenuItem(value: 'read', child: Text('Mark all as read')),
-                const PopupMenuItem(value: 'clear', child: Text('Clear all')),
+                  PopupMenuItem(value: 'read', child: Text('Mark all as read', style: menuText)),
+                PopupMenuItem(value: 'clear', child: Text('Clear all', style: menuText)),
               ],
             ),
           ),
         ],
       ),
-      body: _AllowPopUps(
-        show: push.webNeedsPermission,
-        onAllow: _allowPopUps,
-        child: BlocBuilder<NotificationsCubit, NotificationsState>(
+      body: BlocBuilder<NotificationsCubit, NotificationsState>(
         builder: (context, state) {
-          if (state.items.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: cubit.refresh,
-              child: ListView(
-                children: [
-                  const SizedBox(height: 120),
-                  Icon(Icons.notifications_none_rounded, size: 56, color: AppColors.textTertiary),
-                  const SizedBox(height: AppSpacing.md),
-                  const Center(child: Text("You're all caught up.")),
-                ],
-              ),
-            );
+          final now = DateTime.now();
+          final days = <String, List<AppNotification>>{};
+          for (final n in state.items) {
+            days.putIfAbsent(notificationDay(n.createdAt.toLocal(), now), () => []).add(n);
           }
           return RefreshIndicator(
             onRefresh: cubit.refresh,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              itemCount: state.items.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, i) => _NotificationTile(
-                notification: state.items[i],
-                onTap: () => _open(state.items[i]),
-              ),
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (push.webNeedsPermission) _AllowPopUps(onAllow: _allowPopUps),
+                        if (state.items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 120),
+                            child: Text(
+                              'No notifications',
+                              textAlign: TextAlign.center,
+                              style: DesignType.elms(16, DesignInk.subtitle, FontWeight.w400),
+                            ),
+                          ),
+                        for (final MapEntry(key: day, value: items) in days.entries) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                            child: Text(day, style: DesignType.elms(16, DesignInk.primary, FontWeight.w500)),
+                          ),
+                          DesignRowCard(
+                            children: [
+                              for (final n in items)
+                                _NotificationRow(
+                                  notification: n,
+                                  showDate: day == 'Earlier',
+                                  onTap: () => _open(n),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           );
         },
-      ),
       ),
     );
   }
@@ -112,65 +159,111 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
 /// Web only: a browser shows notifications only after the user allows it.
 class _AllowPopUps extends StatelessWidget {
-  const _AllowPopUps({required this.show, required this.onAllow, required this.child});
-  final bool show;
+  const _AllowPopUps({required this.onAllow});
   final VoidCallback onAllow;
-  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (!show) return child;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-          child: Card(
-            child: ListTile(
-              leading: const Icon(Icons.notifications_active_outlined, color: AppColors.accent),
-              title: const Text('Get pop-up notifications'),
-              subtitle: const Text('Let this browser alert you to new approvals, payments and requests.'),
-              trailing: FilledButton(onPressed: onAllow, child: const Text('Allow')),
-            ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: DesignCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Get pop-ups in this browser', style: DesignType.elms(16, DesignInk.primary, FontWeight.w500)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'For new approvals, payments and requests',
+                      style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400).copyWith(height: 1.35),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              ElevatedButton(
+                onPressed: onAllow,
+                style: DesignLook.pill(DesignLook.action),
+                child: const Text('Allow'),
+              ),
+            ],
           ),
         ),
-        Expanded(child: child),
-      ],
-    );
-  }
+      );
 }
 
-class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.notification, required this.onTap});
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({required this.notification, required this.showDate, required this.onTap});
   final AppNotification notification;
+  final bool showDate;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final n = notification;
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
-
-    return ListTile(
+    final small = DesignType.elms(14, DesignInk.subtitle, FontWeight.w400).copyWith(height: 1.35);
+    return InkWell(
       onTap: onTap,
-      leading: Icon(
-        n.isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
-        color: n.isRead ? muted : AppColors.accent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox.square(
+                dimension: 8,
+                child: n.isRead
+                    ? null
+                    : Semantics(
+                        label: 'Unread',
+                        child: DecoratedBox(decoration: BoxDecoration(color: DesignLook.link, shape: BoxShape.circle)),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          n.title,
+                          style: DesignType.elms(16, DesignInk.primary, n.isRead ? FontWeight.w400 : FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        DateFormat(showDate ? 'd MMM, h:mm a' : 'h:mm a').format(n.createdAt.toLocal()),
+                        style: small.copyWith(fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                      // Kept when there is nothing to open, so the times line up.
+                      SizedBox(
+                        width: 24,
+                        child: n.link == null
+                            ? null
+                            : Align(
+                                alignment: Alignment.topRight,
+                                child: Icon(Icons.chevron_right_rounded, size: 20, color: DesignInk.subtitle),
+                              ),
+                      ),
+                    ],
+                  ),
+                  if (n.body?.isNotEmpty ?? false) ...[
+                    const SizedBox(height: 4),
+                    Text(n.body!, style: small),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-      title: Text(
-        n.title,
-        style: TextStyle(fontWeight: n.isRead ? FontWeight.w500 : FontWeight.w700),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (n.body != null && n.body!.isNotEmpty) Text(n.body!),
-          Text(
-            DateFormat('d MMM, h:mm a').format(n.createdAt.toLocal()),
-            style: theme.textTheme.labelSmall?.copyWith(color: muted, fontSize: 10),
-          ),
-        ],
-      ),
-      trailing: n.link != null ? const Icon(Icons.chevron_right_rounded) : null,
     );
   }
 }
