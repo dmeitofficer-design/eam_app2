@@ -17,6 +17,7 @@ import '../../../challans/data/repositories/challans_repository.dart';
 import '../../data/models/bill.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/repositories/bills_repository.dart';
+import '../../../../shared/widgets/date_field.dart';
 import '../../../../shared/widgets/live_pdf_preview.dart';
 import 'bill_detail_screen.dart';
 
@@ -432,13 +433,11 @@ class _BillFormPageState extends State<BillFormPage> {
                                     _Pair(
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                                        child: InputDatePickerFormField(
-                                          initialDate: _date,
-                                          firstDate: DateTime(2020),
+                                        child: DateField(
+                                          label: 'Bill date',
+                                          date: _date,
                                           lastDate: DateTime(2100),
-                                          fieldLabelText: 'Bill date',
-                                          onDateSubmitted: (d) => setState(() => _date = d),
-                                          onDateSaved: (d) => _date = d,
+                                          onChanged: (d) => setState(() => _date = d),
                                         ),
                                       ),
                                       _field(_po, 'PO / reference', hint: 'PO: 3262473 (25 Nov 2026)'),

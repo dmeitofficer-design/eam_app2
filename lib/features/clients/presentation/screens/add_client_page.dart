@@ -247,6 +247,12 @@ class _AddClientViewState extends State<_AddClientView> {
     return auth is AuthAuthenticated && auth.profile.isAdmin;
   }
 
+  /// Managers add clients only; the database refuses their machines.
+  bool get _canAddMachine {
+    final auth = context.read<AuthBloc>().state;
+    return !_isEdit && auth is AuthAuthenticated && auth.profile.canSubmit;
+  }
+
   void _openModelEditor() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -685,7 +691,7 @@ class _AddClientViewState extends State<_AddClientView> {
                                   setState(() {
                                     _brand = o.brand ?? _brand;
                                     _machineModelCtrl.text = o.model!;
-                                    if (!_isEdit) _addMachine = true;
+                                    if (_canAddMachine) _addMachine = true;
                                   });
                                 },
                                 validator: (v) => (v == null || v.trim().isEmpty)
@@ -792,7 +798,7 @@ class _AddClientViewState extends State<_AddClientView> {
                         ),
                       ],
                     ),
-                    if (!_isEdit) ...[
+                    if (_canAddMachine) ...[
                       const SizedBox(height: AppSpacing.lg),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,

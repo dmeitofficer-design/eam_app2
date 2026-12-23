@@ -20,7 +20,11 @@ import '../../../approvals/presentation/approval_widgets.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/data/models/user_profile.dart';
+import '../../../../shared/widgets/date_field.dart';
 import '../../../../shared/widgets/design_kit.dart';
+import '../../../ledger/data/client_ledger.dart';
+import '../../../ledger/data/ledger_repository.dart';
+import '../../../ledger/presentation/ledger_sheets.dart';
 import '../../data/models/bill.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/receipt_pdf.dart';
@@ -42,6 +46,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   String? _error;
   bool _busy = false;
 
+  /// The client's ledger, for advances to use on this bill.
+  ClientLedger? _ledger;
+
   BillsRepository get _repo => context.read<BillsRepository>();
 
   @override
@@ -58,10 +65,38 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           _b = b;
           _error = null;
         });
+        unawaited(_loadLedger(b));
       }
     } catch (e) {
       if (mounted) setState(() => _error = ErrorFormatter.format(e));
     }
+  }
+
+  /// Only while the bill is owed; without it the bill just offers no advance.
+  Future<void> _loadLedger(Bill b) async {
+    final auth = context.read<AuthBloc>().state;
+    final canUse = auth is AuthAuthenticated && auth.profile.canRecordPayments;
+    final ledger = canUse && b.isOwed && b.clientId != null
+        ? await context.read<LedgerRepository>().forClient(b.clientId!).then<ClientLedger?>((l) => l, onError: (_) => null)
+        : null;
+    if (mounted) setState(() => _ledger = ledger);
+  }
+
+  Future<void> _useAdvance(Bill b, ClientLedger ledger) async {
+    final use = await showUseAdvanceSheet(
+      context,
+      ledger: ledger,
+      advances: ledger.usableAdvances(b),
+      on: b.billNo!,
+      owed: b.outstanding,
+    );
+    if (use == null || !mounted) return;
+    await _run(
+      () => context.read<LedgerRepository>().useAdvance(use.id, billId: b.id, amount: use.amount),
+      use.amount == b.outstanding
+          ? '${b.billNo} is paid in full.'
+          : 'Tk ${taka(use.amount)} of the advance used on ${b.billNo}.',
+    );
   }
 
   Future<void> _run(Future<void> Function() action, String done, {bool leave = false}) async {
@@ -147,6 +182,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Remove this payment?'),
         content: Text('Tk ${taka(p.amount)} by ${p.method} on ${billDate(p.paidOn)}. '
+            '${p.advanceId == null ? '' : 'The money goes back to the client\'s advance. '}'
             'Managers and admins are told.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
@@ -268,6 +304,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         canRecord: (me?.canRecordPayments ?? false) && b.isOwed && !_busy,
                         canRemove: (p) => approver || (me?.canRecordPayments ?? false) && p.createdBy == me?.id,
                         onRecord: () => _recordPayment(b),
+                        advance: _ledger?.unusedAdvance ?? 0,
+                        onUseAdvance: () => _useAdvance(b, _ledger!),
                         onRemove: (p) => _removePayment(b, p),
                         onReceipt: _busy ? null : (p) => _printReceipt(b, p),
                       ),
@@ -368,6 +406,8 @@ class _Payments extends StatelessWidget {
     required this.canRecord,
     required this.canRemove,
     required this.onRecord,
+    required this.advance,
+    required this.onUseAdvance,
     required this.onRemove,
     required this.onReceipt,
   });
@@ -375,6 +415,10 @@ class _Payments extends StatelessWidget {
   final bool canRecord;
   final bool Function(BillPayment) canRemove;
   final VoidCallback onRecord;
+
+  /// The client's unused advance, in paisa.
+  final int advance;
+  final VoidCallback onUseAdvance;
   final void Function(BillPayment) onRemove;
   final void Function(BillPayment)? onReceipt;
 
@@ -432,11 +476,13 @@ class _Payments extends StatelessWidget {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          tooltip: 'Print money receipt',
-                          icon: const Icon(Icons.receipt_long_rounded),
-                          onPressed: onReceipt == null ? null : () => onReceipt!(p),
-                        ),
+                        // An advance got its receipt when the money came in.
+                        if (p.advanceId == null)
+                          IconButton(
+                            tooltip: 'Print money receipt',
+                            icon: const Icon(Icons.receipt_long_rounded),
+                            onPressed: onReceipt == null ? null : () => onReceipt!(p),
+                          ),
                         if (canRemove(p))
                           IconButton(
                             tooltip: 'Remove payment',
@@ -453,10 +499,22 @@ class _Payments extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: onRecord,
-                icon: const Icon(Icons.payments_rounded),
-                label: const Text('Record payment'),
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onRecord,
+                    icon: const Icon(Icons.payments_rounded),
+                    label: const Text('Record payment'),
+                  ),
+                  if (advance > 0)
+                    OutlinedButton.icon(
+                      onPressed: onUseAdvance,
+                      icon: const Icon(Icons.savings_rounded),
+                      label: Text('Use advance (Tk ${taka(advance)} available)'),
+                    ),
+                ],
               ),
             ),
           ],
@@ -557,17 +615,8 @@ class _PaymentSheetState extends State<_PaymentSheet> {
               decoration: InputDecoration(labelText: 'Amount received (Tk)', errorText: _problem),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: InputDatePickerFormField(
-                initialDate: _date,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-                fieldLabelText: 'Paid on',
-                onDateSubmitted: (d) => _date = d,
-                onDateSaved: (d) => _date = d,
-              ),
-            ),
+            DateField(label: 'Paid on', date: _date, onChanged: (d) => setState(() => _date = d)),
+            const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String>(
               initialValue: _method,
               decoration: const InputDecoration(labelText: 'Method'),

@@ -68,8 +68,11 @@ class UserProfile extends Equatable {
   /// May add clients and machines (data entry's need approval).
   bool get canSubmit => role >= AppRole.dataEntry;
 
+  /// May add clients: also managers, who can't add machines (migration 034).
+  bool get canAddClients => canSubmit || role == AppRole.manager;
+
   /// Submissions from this user wait for an admin's approval.
-  bool get needsApproval => role == AppRole.dataEntry;
+  bool get needsApproval => role == AppRole.dataEntry || role == AppRole.manager;
 
   /// Engineers tab: data entry and above (not viewers or accountants).
   bool get canSeeEngineers => role >= AppRole.dataEntry;

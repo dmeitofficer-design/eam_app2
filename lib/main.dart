@@ -32,6 +32,7 @@ import 'features/engineers/presentation/bloc/engineers_bloc.dart';
 import 'features/config/presentation/bloc/config_bloc.dart'; 
 import 'features/purchases/data/repositories/purchases_repository.dart';
 import 'features/bills/data/repositories/bills_repository.dart';
+import 'features/ledger/data/ledger_repository.dart';
 import 'features/challans/data/repositories/challans_repository.dart';
 import 'features/notifications/presentation/notifications_cubit.dart';
 import 'features/notifications/presentation/push_notifications.dart';
@@ -89,6 +90,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   late final PurchasesRepository _purchasesRepo = PurchasesRepository();
   late final ChallansRepository _challansRepo = ChallansRepository();
   late final BillsRepository _billsRepo = BillsRepository();
+  late final LedgerRepository _ledgerRepo = LedgerRepository();
 
   // 🌟 Removed inline cascade invocation to prevent race conditions during early navigation tree boots
   late final AuthBloc _authBloc = AuthBloc(authRepository: _authRepo); //[cite: 6]
@@ -150,6 +152,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
         RepositoryProvider<PurchasesRepository>.value(value: _purchasesRepo),
         RepositoryProvider<ChallansRepository>.value(value: _challansRepo),
         RepositoryProvider<BillsRepository>.value(value: _billsRepo),
+        RepositoryProvider<LedgerRepository>.value(value: _ledgerRepo),
         RepositoryProvider<PushNotifications>.value(value: _push),
       ],
       child: MultiBlocProvider(

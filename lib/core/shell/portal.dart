@@ -1,6 +1,6 @@
 // lib/core/shell/portal.dart
 //
-// The Portal: Sales (Overview, Quotation, Challans, Bills), Purchases and
+// The Portal: Sales (Overview, Quotation, Challans, Bills, Ledger), Purchases and
 // Inventory. The sidebar picks the section; the tab row under the header
 // picks the Sales page. Phones get every portal page in one tab row.
 
@@ -15,6 +15,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/bills/data/models/bill.dart';
 import '../../features/bills/data/repositories/bills_repository.dart';
+import '../../features/ledger/data/client_ledger.dart';
+import '../../features/ledger/data/ledger_repository.dart';
 import '../../core/utils/error_formatter.dart';
 import '../constants/app_constants.dart';
 import '../theme/app_theme.dart';
@@ -31,6 +33,7 @@ const salesTabs = [
   PortalTab('Quotation', '/quotations'),
   PortalTab('Challans', '/challans'),
   PortalTab('Bills', '/bills'),
+  PortalTab('Ledger', '/ledger'),
 ];
 const purchasesTab = PortalTab('Purchases', '/purchases');
 const inventoryTab = PortalTab('Inventory', '/inventory');
@@ -115,7 +118,8 @@ List<(String, String, bool)> portalSections(BuildContext context, String locatio
   ];
 }
 
-/// Sales > Overview: what is owed, waiting and received, from the bills.
+/// Sales > Overview: what is owed, waiting and received, from the bills and
+/// the client ledgers.
 class SalesOverviewScreen extends StatefulWidget {
   const SalesOverviewScreen({super.key});
 
@@ -124,31 +128,41 @@ class SalesOverviewScreen extends StatefulWidget {
 }
 
 class _SalesOverviewScreenState extends State<SalesOverviewScreen> {
-  late Future<List<Bill>> _bills = _get(refresh: false);
+  late Future<(List<Bill>, List<LedgerEntry>)> _data = _get(refresh: false);
 
-  Future<List<Bill>> _get({bool refresh = true}) => context.read<BillsRepository>().getBills(refresh: refresh);
+  Future<(List<Bill>, List<LedgerEntry>)> _get({bool refresh = true}) async {
+    final data = await Future.wait([
+      context.read<BillsRepository>().getBills(refresh: refresh),
+      context.read<LedgerRepository>().all(refresh: refresh),
+    ]);
+    return (data[0] as List<Bill>, data[1] as List<LedgerEntry>);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: AppColors.surface0,
-      body: FutureBuilder<List<Bill>>(
-        future: _bills,
+      body: FutureBuilder<(List<Bill>, List<LedgerEntry>)>(
+        future: _data,
         builder: (context, s) {
           if (s.hasError) {
-            return Center(child: Text('Could not load bills: ${ErrorFormatter.format(s.error!)}'));
+            return Center(child: Text('Could not load the sales figures: ${ErrorFormatter.format(s.error!)}'));
           }
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          final bills = s.data!;
+          final (bills, entries) = s.data!;
+          final ledger = ClientLedger(entries, bills);
           final now = DateTime.now();
           bool thisMonth(DateTime d) => d.year == now.year && d.month == now.month;
           final live = bills.where((b) => b.canSavePdf);
           final cards = [
-            ('Owed', 'Tk ${taka(live.fold(0, (t, b) => t + b.outstanding))}',
-                '${live.where((b) => b.isOwed).length} bills not fully paid', Icons.account_balance_wallet_rounded, '/bills'),
-            ('Received this month', 'Tk ${taka([for (final b in bills) for (final p in b.payments) if (thisMonth(p.paidOn)) p.amount].fold(0, (a, b) => a + b))}',
-                'Payments recorded in ${_month(now)}', Icons.payments_rounded, '/bills'),
+            ('Owed', 'Tk ${taka(ledger.billsOwed + ledger.oldDueLeft)}',
+                '${live.where((b) => b.isOwed).length} bills not fully paid'
+                    '${ledger.oldDueLeft > 0 ? ', and Tk ${taka(ledger.oldDueLeft)} old dues' : ''}', Icons.account_balance_wallet_rounded, '/ledger'),
+            ('Received this month', 'Tk ${taka(receivedIn(now, entries, bills))}',
+                'Payments and advances in ${_month(now)}', Icons.payments_rounded, '/bills'),
+            ('Advances held', 'Tk ${taka(ledger.unusedAdvance)}', 'Received, not used on a bill yet',
+                Icons.savings_rounded, '/ledger?show=advance'),
             ('Billed this month', 'Tk ${taka(live.where((b) => thisMonth(b.date)).fold(0, (t, b) => t + b.net))}',
                 '${live.where((b) => thisMonth(b.date)).length} approved bills', Icons.request_quote_rounded, '/bills'),
             ('Awaiting approval', '${bills.where((b) => b.isPending).length}', 'Bills waiting for a manager or admin',
@@ -157,7 +171,7 @@ class _SalesOverviewScreenState extends State<SalesOverviewScreen> {
           return RefreshIndicator(
             onRefresh: () async {
               final f = _get();
-              setState(() => _bills = f);
+              setState(() => _data = f);
               await f;
             },
             child: ListView(
@@ -176,7 +190,7 @@ class _SalesOverviewScreenState extends State<SalesOverviewScreen> {
                           child: InkWell(
                             borderRadius: AppRadius.card,
                             onTap: () => unawaited(context.push(path).then((_) {
-                              if (mounted) setState(() => _bills = _get(refresh: false));
+                              if (mounted) setState(() => _data = _get(refresh: false));
                             }),),
                             child: Container(
                               padding: const EdgeInsets.all(AppSpacing.md),

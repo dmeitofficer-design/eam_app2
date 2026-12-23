@@ -32,6 +32,9 @@ import '../../features/bills/data/models/bill.dart';
 import '../../features/bills/presentation/screens/bill_detail_screen.dart';
 import '../../features/bills/presentation/screens/bills_screen.dart';
 import '../../features/challans/data/models/delivery_challan.dart';
+import '../../features/ledger/data/client_balance.dart';
+import '../../features/ledger/presentation/client_ledger_screen.dart';
+import '../../features/ledger/presentation/ledgers_screen.dart';
 import '../../features/challans/presentation/screens/challans_screen.dart';
 import '../../features/challans/presentation/screens/challan_detail_screen.dart';
 import '../shell/app_shell.dart';
@@ -79,8 +82,9 @@ GoRouter buildRouter(AuthBloc authBloc) {
             location.startsWith('/approvals');
         if (adminOnly && !auth.profile.isAdmin) return '/dashboard';
         if (location.startsWith('/trash') && !auth.profile.canSeeTrash) return '/dashboard';
-        const portalOnly = ['/challans', '/bills', '/sales', '/quotations', '/inventory'];
-        if (portalOnly.any(location.startsWith) && !auth.profile.canUsePortal) {
+        const portalOnly = ['/challans', '/bills', '/sales', '/quotations', '/inventory', '/ledger'];
+        final isLedger = location.startsWith('/clients/') && location.endsWith('/ledger');
+        if ((isLedger || portalOnly.any(location.startsWith)) && !auth.profile.canUsePortal) {
           return '/dashboard';
         }
         if (location.startsWith('/engineers') && !auth.profile.canSeeEngineers) {
@@ -128,6 +132,11 @@ GoRouter buildRouter(AuthBloc authBloc) {
                   clientId: state.pathParameters['clientId']!,
                 ),
                 routes: [
+                  GoRoute(
+                    path: 'ledger',
+                    builder: (context, state) =>
+                        ClientLedgerScreen(clientId: state.pathParameters['clientId']!),
+                  ),
                   GoRoute(
                     path: 'machine/:machineId',
                         builder: (context, state) {
@@ -249,6 +258,15 @@ GoRouter buildRouter(AuthBloc authBloc) {
           GoRoute(
             path: '/sales',
             pageBuilder: (context, state) => _noTransition(const SalesOverviewScreen(), state.pageKey),
+          ),
+          GoRoute(
+            path: '/ledger',
+            pageBuilder: (context, state) => _noTransition(
+              LedgersScreen(
+                filter: state.uri.queryParameters['show'] == 'advance' ? BalanceFilter.advance : BalanceFilter.due,
+              ),
+              state.pageKey,
+            ),
           ),
           GoRoute(
             path: '/quotations',
