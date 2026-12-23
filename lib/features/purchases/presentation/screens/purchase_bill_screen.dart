@@ -11,9 +11,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../../../core/widgets/error_state_widget.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../../../shared/widgets/updated_by_label.dart';
 import '../../../approvals/data/repositories/approvals_repository.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
@@ -51,9 +53,9 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
       final bill = await context.read<PurchasesRepository>().getBill(widget.billId);
       if (mounted) {
         setState(() {
-        _bill = bill;
-        _error = null;
-      });
+          _bill = bill;
+          _error = null;
+        });
       }
     } catch (e) {
       if (!mounted) return;
@@ -77,7 +79,7 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
       await _load();
       if (!mounted) return;
       final n = serials.length == 1 ? serials.single.serialNo : '${serials.length} parts';
-      AppFeedback.success(context, pick.machineId == null ? 'Unlinked $n.' : 'Linked $n to ${pick.label}.');
+      AppFeedback.success(context, pick.machineId == null ? 'Unlinked $n' : 'Linked $n to ${pick.label}');
     } catch (e) {
       if (mounted) {
         unawaited(HapticFeedback.mediumImpact());
@@ -117,7 +119,7 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
       deleteNow: () => context.read<PurchasesRepository>().deleteBill(bill.id),
     );
     if (deleted && mounted) {
-      AppFeedback.success(context, '${bill.displayNo} moved to the Trash.');
+      AppFeedback.success(context, '${bill.displayNo} moved to the Trash');
       context.pop();
     }
   }
@@ -125,21 +127,10 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
   /// Multi-set bills: tick one set's parts (prefilled), then pick its machine.
   Future<void> _linkSet() async {
     final bill = _bill!;
-    final chosen = await showModalBottomSheet<List<PurchaseSerial>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.surface1,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.85,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        builder: (_, scroll) => _SetPicker(bill: bill, scroll: scroll),
-      ),
+    final chosen = await showPurchaseSheet<List<PurchaseSerial>>(
+      context,
+      (scroll) => _SetPicker(bill: bill, scroll: scroll!),
+      tall: true,
     );
     if (chosen == null || chosen.isEmpty || !mounted) return;
     await _link(chosen, title: 'Link this set (${chosen.length} parts) to…');
@@ -160,16 +151,16 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
         actions: [
           if (bill != null && (profile?.canManagePurchases ?? false))
             IconButton(
-              icon: const Icon(Icons.edit_rounded),
+              icon: const Icon(Icons.edit_outlined),
               tooltip: 'Edit bill',
               onPressed: _saving ? null : _edit,
             ),
           // Super admins delete; admins send a deletion request.
           if (bill != null && (profile?.isAdmin ?? false))
             IconButton(
-              icon: const Icon(Icons.delete_rounded),
+              icon: const Icon(Icons.delete_outlined),
               tooltip: 'Delete bill',
-              color: AppColors.error,
+              color: DesignLook.dangerText,
               onPressed: _saving ? null : _delete,
             ),
         ],
@@ -178,14 +169,17 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
             : null,
       ),
       body: _error != null
-          ? ErrorStateWidget(rawError: _error!, onRetry: () {
-              setState(() => _error = null);
-              _load();
-            },)
+          ? ErrorStateWidget(
+              rawError: _error!,
+              onRetry: () {
+                setState(() => _error = null);
+                _load();
+              },
+            )
           : bill == null
               ? const Center(child: CircularProgressIndicator())
               : RefreshIndicator(
-                  color: AppColors.accent,
+                  color: DesignLook.link,
                   backgroundColor: AppColors.surface1,
                   onRefresh: _load,
                   child: SingleChildScrollView(
@@ -194,42 +188,42 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: isDesktop ? 860 : double.infinity),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _SummaryCard(bill: bill),
-                            if (unlinked.isNotEmpty) ...[
+                        child: DesignFormTheme(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _Summary(bill: bill),
+                              if (unlinked.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                ElevatedButton.icon(
+                                  onPressed: _saving
+                                      ? null
+                                      : bill.setCount > 1
+                                          ? _linkSet
+                                          : () => _link(unlinked, title: 'Link ${unlinked.length} unlinked parts to…'),
+                                  icon: const Icon(Icons.link_rounded, size: 20),
+                                  label: Text(
+                                    bill.setCount > 1
+                                        ? 'Link one set to a machine'
+                                        : 'Link ${unlinked.length == 1 ? '1 part' : '${unlinked.length} parts'} to a machine',
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: AppSpacing.md),
-                              ElevatedButton.icon(
-                                onPressed: _saving
-                                    ? null
-                                    : bill.setCount > 1
-                                        ? _linkSet
-                                        : () => _link(unlinked, title: 'Link ${unlinked.length} unlinked parts to…'),
-                                icon: const Icon(Icons.link_rounded, size: 18),
-                                label: Text(
-                                  bill.setCount > 1
-                                      ? 'Link one set to a machine (${bill.setCount} sets on this bill)'
-                                      : 'Link all ${unlinked.length} unlinked parts to a machine',
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  minimumSize: const Size(0, 48),
-                                  shape: const StadiumBorder(),
+                              _Details(bill: bill),
+                              const SizedBox(height: AppSpacing.md),
+                              _ItemsCard(
+                                bill: bill,
+                                enabled: !_saving,
+                                onLink: (s) => _link(
+                                  [s],
+                                  title: 'Link ${s.serialNo} to…',
+                                  allowUnlink: s.machineId != null,
                                 ),
                               ),
+                              const SizedBox(height: AppSpacing.xl),
                             ],
-                            const SizedBox(height: AppSpacing.md),
-                            _ItemsCard(
-                              bill: bill,
-                              enabled: !_saving,
-                              onLink: (s) => _link(
-                                [s],
-                                title: 'Link ${s.serialNo} to…',
-                                allowUnlink: s.machineId != null,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xl),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -239,53 +233,82 @@ class _PurchaseBillScreenState extends State<PurchaseBillScreen> {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.bill});
+/// The amount, and how many of the parts are linked to a machine.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.bill});
   final PurchaseBill bill;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget row(String label, String value) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 110, child: Text(label, style: theme.textTheme.bodySmall)),
-              Expanded(child: Text(value, style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary))),
-            ],
-          ),
-        );
-
-    return _Card(
-      header: 'BILL',
+    final serials = bill.serials.length;
+    final linked = serials - bill.unassignedCount;
+    final status = serials == 0 ? 'No serials' : '$linked of $serials linked';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
       children: [
-        Text(formatTaka(bill.total), style: theme.textTheme.headlineMedium),
+        Text(bill.vendor, style: Theme.of(context).textTheme.titleSmall),
+        Text(formatTaka(bill.total), style: DesignType.elms(32, DesignInk.primary, FontWeight.w600)),
         if (bill.netPaid != null)
-          Text('Paid ${formatTaka(bill.netPaid!)} after returns/discount',
-              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.warning),),
-        const SizedBox(height: AppSpacing.md),
-        row('Vendor', bill.vendor),
-        if (bill.dmeNo != null) row('Bill ID', bill.dmeNo!),
-        row('Seller bill no', bill.billNo),
-        row('Date', formatBillDate(bill.billDate)),
-        if (bill.paymentType != null) row('Payment', bill.paymentType!),
-        if (bill.soldBy != null) row('Sold by', bill.soldBy!),
-        if (bill.sourcePage != null) row('Scan', 'Page ${bill.sourcePage} of the bills PDF'),
-        if (bill.notes?.isNotEmpty ?? false) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(color: AppColors.accentSurface, borderRadius: BorderRadius.circular(AppRadius.sm)),
-            child: Text(bill.notes!, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textPrimary)),
+          Text(
+            'Paid ${formatTaka(bill.netPaid!)} after returns or discount',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ],
+        Text(
+          bill.setCount > 1 ? '$status · ${bill.setCount} sets' : status,
+          style: DesignType.elms(
+            15,
+            serials == 0
+                ? DesignInk.subtitle
+                : linked == serials
+                    ? DesignLook.approveText
+                    : DesignLook.warnText,
+            FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Details extends StatelessWidget {
+  const _Details({required this.bill});
+  final PurchaseBill bill;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final rows = [
+      if (bill.dmeNo != null) ('Bill ID', bill.dmeNo!),
+      ('Seller bill no', bill.billNo),
+      ('Date', formatBillDate(bill.billDate)),
+      if (bill.paymentType != null) ('Payment', bill.paymentType!),
+      if (bill.soldBy != null) ('Sold by', bill.soldBy!),
+      if (bill.sourcePage != null) ('Scan', 'Page ${bill.sourcePage} of the bills PDF'),
+      if (bill.notes?.isNotEmpty ?? false) ('Notes', bill.notes!),
+    ];
+    return DesignFormSection(
+      title: 'Details',
+      children: [
+        for (final (i, (label, value)) in rows.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : AppSpacing.sm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                SizedBox(width: 120, child: Text(label, style: text.bodySmall)),
+                Expanded(child: Text(value, style: text.bodyMedium)),
+              ],
+            ),
+          ),
         const SizedBox(height: AppSpacing.sm),
-        UpdatedByLabel(name: bill.createdByName, at: bill.createdAt, prefix: 'Added by'),
-        if (bill.updatedByName != null && bill.updatedAt != null &&
-            bill.createdAt != null && bill.updatedAt!.difference(bill.createdAt!).inSeconds > 5)
-          UpdatedByLabel(name: bill.updatedByName, at: bill.updatedAt, prefix: 'Edited by'),
+        UpdatedByLabel(name: bill.createdByName, at: bill.createdAt, prefix: 'Added by', style: text.bodySmall),
+        if (bill.updatedByName != null &&
+            bill.updatedAt != null &&
+            bill.createdAt != null &&
+            bill.updatedAt!.difference(bill.createdAt!).inSeconds > 5)
+          UpdatedByLabel(name: bill.updatedByName, at: bill.updatedAt, prefix: 'Edited by', style: text.bodySmall),
       ],
     );
   }
@@ -299,79 +322,93 @@ class _ItemsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final mono = theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', color: AppColors.textPrimary);
-
-    return _Card(
-      header: 'ITEMS (${bill.items.length})',
+    final text = Theme.of(context).textTheme;
+    return DesignFormSection(
+      title: bill.items.length == 1 ? '1 item' : '${bill.items.length} items',
       children: [
         for (final (i, item) in bill.items.indexed) ...[
-          if (i > 0) const Padding(padding: EdgeInsets.symmetric(vertical: AppSpacing.sm), child: Divider(height: 1)),
-          Text(item.description, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 2),
+          if (i > 0) const Padding(padding: EdgeInsets.symmetric(vertical: AppSpacing.md), child: Divider(height: 1)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(item.description, style: text.titleSmall)),
+              const SizedBox(width: AppSpacing.md),
+              Text(formatTaka(item.amount), style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 4),
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  '${item.qty} × ${formatTaka(item.unitPrice)}  =  ${formatTaka(item.amount)}',
-                  style: theme.textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(child: WarrantyPill(item: item)),
+              Expanded(child: WarrantyLabel(item: item)),
+              const SizedBox(width: AppSpacing.md),
+              Text('${item.qty} × ${formatTaka(item.unitPrice)}', style: text.bodySmall),
             ],
           ),
           if (item.serials.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text('No serial on the bill', style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary)),
-            ),
-          for (final s in item.serials)
-            InkWell(
-              onTap: enabled ? () => onLink(s) : null,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Row(
-                  children: [
-                    Icon(
-                      s.machineId == null ? Icons.link_off_rounded : Icons.link_rounded,
-                      size: 16,
-                      color: s.machineId == null ? AppColors.warning : AppColors.success,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(s.serialNo, style: mono),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: s.machineId == null
-                          ? Text('Not linked — tap to link',
-                              style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),
-                              maxLines: 1, overflow: TextOverflow.ellipsis,)
-                          : GestureDetector(
-                              onTap: s.clientId == null
-                                  ? null
-                                  : () => context.push('/clients/${s.clientId}/machine/${s.machineId}'),
-                              child: Text(
-                                '${s.clientName ?? 'Machine'} · ${s.machineLabel ?? ''}',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: AppColors.accent,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: AppColors.accent,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                    ),
-                    Icon(Icons.edit_rounded, size: 14, color: AppColors.textTertiary),
-                  ],
-                ),
-              ),
-            ),
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('No serial on the bill', style: text.bodySmall),
+            )
+          else
+            const SizedBox(height: AppSpacing.xs),
+          for (final s in item.serials) _SerialRow(serial: s, onLink: enabled ? () => onLink(s) : null),
         ],
       ],
+    );
+  }
+}
+
+/// A serial and its machine. The row links it; the machine's name opens it.
+class _SerialRow extends StatelessWidget {
+  const _SerialRow({required this.serial, required this.onLink});
+  final PurchaseSerial serial;
+  final VoidCallback? onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = serial;
+    final linked = s.machineId != null;
+    final machine = Text(
+      [s.clientName ?? 'Machine', if (s.machineLabel != null) s.machineLabel!].join(' · '),
+      style: DesignType.elms(14, DesignLook.link, FontWeight.w400),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    return InkWell(
+      onTap: onLink,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            Icon(
+              linked ? Icons.link_rounded : Icons.link_off_rounded,
+              size: 18,
+              color: linked ? DesignLook.approveText : DesignLook.warnText,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (linked) const SizedBox(height: AppSpacing.xs),
+                  Text(s.serialNo, style: serialStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (linked)
+                    InkWell(
+                      onTap: s.clientId == null
+                          ? null
+                          : () => context.push('/clients/${s.clientId}/machine/${s.machineId}'),
+                      child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: machine),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(linked ? 'Change' : 'Link', style: DesignType.elms(14, DesignLook.link, FontWeight.w500)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -392,26 +429,19 @@ class _SetPickerState extends State<_SetPicker> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final mono = theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', color: AppColors.textPrimary);
     final items = [
-      for (final i in widget.bill.items)
-        (item: i, open: i.serials.where((s) => s.machineId == null).toList()),
+      for (final i in widget.bill.items) (item: i, open: i.serials.where((s) => s.machineId == null).toList()),
     ].where((e) => e.open.isNotEmpty).toList();
     final chosen = [for (final e in items) ...e.open.where((s) => _ticked.contains(s.id))];
     final sets = widget.bill.setCount;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(color: AppColors.surface3, borderRadius: AppRadius.chip),
-        ),
+        const SheetHandle(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xs),
-          child: Text('Parts for one machine',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.xs),
+          child: Text('Parts for one machine', style: theme.textTheme.titleMedium),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
@@ -429,8 +459,8 @@ class _SetPickerState extends State<_SetPicker> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
                   child: Text(
-                    '${e.item.description}  ·  ${e.item.qty % sets == 0 ? '${e.item.qty ~/ sets} per set' : 'extra item'}',
-                    style: theme.textTheme.labelMedium?.copyWith(color: AppColors.textSecondary),
+                    '${e.item.description} · ${e.item.qty % sets == 0 ? '${e.item.qty ~/ sets} per set' : 'extra item'}',
+                    style: theme.textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -439,7 +469,7 @@ class _SetPickerState extends State<_SetPicker> {
                   CheckboxListTile(
                     dense: true,
                     value: _ticked.contains(s.id),
-                    title: Text(s.serialNo, style: mono),
+                    title: Text(s.serialNo, style: serialStyle),
                     controlAffinity: ListTileControlAffinity.leading,
                     onChanged: (v) {
                       HapticFeedback.selectionClick();
@@ -466,43 +496,13 @@ class _SetPickerState extends State<_SetPicker> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: chosen.isEmpty ? null : () => Navigator.pop(context, chosen),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 20),
                 label: Text('Next: choose the machine (${chosen.length} parts)'),
-                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
               ),
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.header, required this.children});
-  final String header;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            header,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 1.5, color: AppColors.textTertiary),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ...children,
-        ],
-      ),
     );
   }
 }

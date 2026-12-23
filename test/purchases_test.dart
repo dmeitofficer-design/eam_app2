@@ -210,6 +210,25 @@ void main() {
       });
     }
 
+    testWidgets('purchases list groups by month only when sorted by date', (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_app(const PurchasesScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('January 2025'), findsOneWidget);
+      expect(find.text('1 of 3 linked'), findsOneWidget);
+
+      await tester.tap(find.text('Newest first'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Amount: high to low'));
+      await tester.pumpAndSettle();
+      expect(find.text('January 2025'), findsNothing);
+      expect(find.textContaining('31 Jan 2025'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('set picker sheet', (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1;

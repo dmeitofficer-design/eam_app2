@@ -10,8 +10,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/bill_draft.dart';
 import '../../data/repositories/purchases_repository.dart';
 import '../widgets/purchase_widgets.dart';
@@ -59,8 +61,10 @@ class _ItemRow {
 
   int get qtyValue => int.tryParse(qty.text.trim()) ?? 0;
   double get priceValue => double.tryParse(price.text.replaceAll(',', '').trim()) ?? 0;
-  List<String> get serialList =>
-      [for (final s in serials.text.split(RegExp(r'[\n,]'))) if (s.trim().isNotEmpty) s.trim()];
+  List<String> get serialList => [
+        for (final s in serials.text.split(RegExp(r'[\n,]')))
+          if (s.trim().isNotEmpty) s.trim()
+      ];
 
   ItemDraft toDraft() => ItemDraft(
         description: description.text,
@@ -109,14 +113,19 @@ class _AddBillPageState extends State<AddBillPage> {
       _addItem();
     } else {
       _loading = true;
-      unawaited(prefill.then(_apply, onError: (Object e) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _prefillError = ErrorFormatter.format(e);
-          _addItem();
-        });
-      },),);
+      unawaited(
+        prefill.then(
+          _apply,
+          onError: (Object e) {
+            if (!mounted) return;
+            setState(() {
+              _loading = false;
+              _prefillError = ErrorFormatter.format(e);
+              _addItem();
+            });
+          },
+        ),
+      );
     }
   }
 
@@ -184,13 +193,13 @@ class _AddBillPageState extends State<AddBillPage> {
   }
 
   String? _validate() {
-    if (_vendor.text.trim().isEmpty) return 'Enter the vendor.';
-    if (_billNo.text.trim().isEmpty) return 'Enter the bill number.';
-    if (_date == null) return 'Pick the bill date.';
+    if (_vendor.text.trim().isEmpty) return 'Enter the vendor';
+    if (_billNo.text.trim().isEmpty) return 'Enter the bill number';
+    if (_date == null) return 'Pick the bill date';
     final filled = _items.where((i) => i.description.text.trim().isNotEmpty).toList();
-    if (filled.isEmpty) return 'Add at least one item.';
+    if (filled.isEmpty) return 'Add at least one item';
     for (final (n, i) in filled.indexed) {
-      if (i.qtyValue < 1) return 'Item ${n + 1}: quantity must be 1 or more.';
+      if (i.qtyValue < 1) return 'Item ${n + 1}: quantity must be 1 or more';
     }
     return null;
   }
@@ -216,7 +225,10 @@ class _AddBillPageState extends State<AddBillPage> {
       soldBy: _soldBy.text,
       total: printed,
       notes: _notes.text,
-      items: [for (final i in _items) if (i.description.text.trim().isNotEmpty) i.toDraft()],
+      items: [
+        for (final i in _items)
+          if (i.description.text.trim().isNotEmpty) i.toDraft()
+      ],
     );
 
     setState(() => _saving = true);
@@ -227,7 +239,7 @@ class _AddBillPageState extends State<AddBillPage> {
       if (editId != null) await repo.updateBill(editId, draft);
       if (!mounted) return;
       unawaited(HapticFeedback.lightImpact());
-      AppFeedback.success(context, 'Bill ${draft.billNo.trim()} saved.');
+      AppFeedback.success(context, 'Bill ${draft.billNo.trim()} saved');
       Navigator.of(context).pop(id);
     } catch (e) {
       if (!mounted) return;
@@ -238,66 +250,69 @@ class _AddBillPageState extends State<AddBillPage> {
     }
   }
 
-  Future<bool?> _confirmMismatch(double printed) => showModalBottomSheet<bool>(
-        context: context,
-        backgroundColor: AppColors.surface1,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-        ),
-        builder: (c) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Totals don\'t match', style: Theme.of(c).textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'The lines add up to ${formatTaka(_linesTotal)}, but the bill says ${formatTaka(printed)}. '
-                  'A price or quantity may be wrong. The printed total is what will be saved.',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(c, false),
-                        child: const Text('Go back and check'),
+  Future<bool?> _confirmMismatch(double printed) => showPurchaseSheet<bool>(
+        context,
+        (_) => Builder(
+          builder: (c) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHandle(),
+                  Text('Totals don\'t match', style: Theme.of(c).textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'The lines add up to ${formatTaka(_linesTotal)}, but the bill says ${formatTaka(printed)}. '
+                    'A price or quantity may be wrong. The printed total is what will be saved.',
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(c, false),
+                          child: const Text('Go back'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(c, true),
-                        child: const Text('Save anyway'),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(c, true),
+                          child: const Text('Save anyway'),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
 
   /// Helper text for a field the AI marked as unclear.
-  String? _check(String field) => _unclear.contains(field) ? 'Check this — it was hard to read' : null;
+  String? _check(String field) => _unclear.contains(field) ? 'Check this, it was hard to read' : null;
   bool _itemUnclear(int i) => _unclear.any((f) => f.startsWith('items[$i]'));
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
       appBar: AppBar(
+        backgroundColor: AppColors.surface0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.editBillId == null ? 'Add bill' : 'Edit bill'),
-            Text(widget.sourceLabel, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary)),
+            Text(widget.editBillId == null ? 'Add bill' : 'Edit bill', style: theme.textTheme.titleMedium),
+            Text(widget.sourceLabel, style: theme.textTheme.bodySmall),
           ],
         ),
       ),
@@ -322,12 +337,14 @@ class _AddBillPageState extends State<AddBillPage> {
                     children: [
                       if (_prefillError != null)
                         _Banner(
-                          color: AppColors.error,
+                          icon: Icons.error_outline_rounded,
+                          color: DesignLook.dangerText,
                           text: 'Couldn\'t read the bill: $_prefillError\nYou can still type it in below.',
                         ),
                       if (widget.prefill != null && _prefillError == null && widget.editBillId == null)
                         _Banner(
-                          color: _unclear.isNotEmpty ? AppColors.warning : AppColors.accent,
+                          icon: Icons.fact_check_outlined,
+                          color: _unclear.isNotEmpty ? DesignLook.warnText : DesignInk.subtitle,
                           text: [
                             _rawText != null
                                 ? 'Read on this device: ${_items.where((i) => i.description.text.trim().isNotEmpty).length} items found.'
@@ -340,8 +357,8 @@ class _AddBillPageState extends State<AddBillPage> {
                           ].join(' '),
                         ),
                       if (_rawText != null) _OcrTextPanel(text: _rawText!),
-                      _Section(
-                        title: 'BILL',
+                      DesignFormSection(
+                        title: 'Bill',
                         children: [
                           TextField(
                             controller: _vendor,
@@ -354,7 +371,8 @@ class _AddBillPageState extends State<AddBillPage> {
                                       tooltip: 'Pick a known vendor',
                                       icon: const Icon(Icons.arrow_drop_down_rounded),
                                       onSelected: (v) => setState(() => _vendor.text = v),
-                                      itemBuilder: (_) => [for (final v in _vendors) PopupMenuItem(value: v, child: Text(v))],
+                                      itemBuilder: (_) =>
+                                          [for (final v in _vendors) PopupMenuItem(value: v, child: Text(v))],
                                     ),
                             ),
                           ),
@@ -372,10 +390,12 @@ class _AddBillPageState extends State<AddBillPage> {
                                 child: InkWell(
                                   onTap: _pickDate,
                                   child: InputDecorator(
+                                    isEmpty: _date == null,
                                     decoration: InputDecoration(
                                       labelText: 'Date *',
                                       helperText: _check('bill_date'),
-                                      suffixIcon: const Icon(Icons.calendar_today_rounded, size: 18),
+                                      suffixIcon: const Icon(Icons.calendar_today_outlined, size: 20),
+                                      suffixIconConstraints: const BoxConstraints(minWidth: 40),
                                     ),
                                     child: Text(_date == null ? '' : DateFormat('d MMM yyyy').format(_date!)),
                                   ),
@@ -389,6 +409,8 @@ class _AddBillPageState extends State<AddBillPage> {
                               Expanded(
                                 child: DropdownButtonFormField<String>(
                                   initialValue: _payment,
+                                  isExpanded: true,
+                                  style: theme.textTheme.bodyLarge,
                                   decoration: const InputDecoration(labelText: 'Payment'),
                                   items: const [
                                     DropdownMenuItem(value: 'Credit', child: Text('Credit')),
@@ -399,7 +421,8 @@ class _AddBillPageState extends State<AddBillPage> {
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
-                                child: TextField(controller: _soldBy, decoration: const InputDecoration(labelText: 'Sold by')),
+                                child: TextField(
+                                    controller: _soldBy, decoration: const InputDecoration(labelText: 'Sold by')),
                               ),
                             ],
                           ),
@@ -432,9 +455,8 @@ class _AddBillPageState extends State<AddBillPage> {
                       ],
                       OutlinedButton.icon(
                         onPressed: () => setState(_addItem),
-                        icon: const Icon(Icons.add_rounded, size: 18),
+                        icon: const Icon(Icons.add_rounded, size: 20),
                         label: const Text('Add item'),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), shape: const StadiumBorder()),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       _TotalsBox(
@@ -445,16 +467,15 @@ class _AddBillPageState extends State<AddBillPage> {
                       ),
                       if (_formError != null) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        Text(_formError!, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error)),
+                        Text(_formError!, style: DesignType.elms(15, DesignLook.dangerText, FontWeight.w500)),
                       ],
                       const SizedBox(height: AppSpacing.md),
                       ElevatedButton.icon(
                         onPressed: _saving ? null : _save,
                         icon: _saving
                             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.check_rounded, size: 18),
+                            : const Icon(Icons.check_rounded, size: 20),
                         label: const Text('Save bill'),
-                        style: ElevatedButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
                       ),
                       const SizedBox(height: AppSpacing.xl),
                     ],
@@ -490,14 +511,14 @@ class _ItemEditor extends StatelessWidget {
     final options = {..._warrantyOptions, row.warranty}.toList()
       ..sort((a, b) => a == b ? 0 : (a < 0 ? 1 : (b < 0 ? -1 : a.compareTo(b))));
 
-    return _Section(
-      title: 'ITEM ${index + 1}',
-      warning: unclear ? 'Check this item — it was hard to read' : null,
+    return DesignFormSection(
+      title: 'Item ${index + 1}',
+      warning: unclear ? 'Check this item, it was hard to read' : null,
       trailing: onRemove == null
           ? null
           : IconButton(
               tooltip: 'Remove item',
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
+              icon: Icon(Icons.delete_outlined, color: DesignLook.dangerText, size: 20),
               onPressed: onRemove,
             ),
       children: [
@@ -532,6 +553,8 @@ class _ItemEditor extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         DropdownButtonFormField<int>(
           initialValue: row.warranty,
+          isExpanded: true,
+          style: theme.textTheme.bodyLarge,
           decoration: const InputDecoration(labelText: 'Warranty'),
           items: [for (final v in options) DropdownMenuItem(value: v, child: Text(_warrantyLabel(v)))],
           onChanged: (v) => onWarranty(v ?? 0),
@@ -541,20 +564,20 @@ class _ItemEditor extends StatelessWidget {
           controller: row.serials,
           minLines: 1,
           maxLines: 6,
-          style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+          style: serialStyle,
           decoration: InputDecoration(
             labelText: 'Serial numbers (one per line)',
-            helperText: serials == 0 ? 'Leave empty if the bill shows none' : '$serials serial${serials == 1 ? '' : 's'}',
-            errorText: mismatch ? '$serials serials but qty is ${row.qtyValue}' : null,
+            helperText:
+                serials == 0 ? 'Leave empty if the bill shows none' : '$serials serial${serials == 1 ? '' : 's'}',
+            errorText: mismatch ? '$serials serial${serials == 1 ? '' : 's'} but qty is ${row.qtyValue}' : null,
           ),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text(
-            '= ${formatTaka(row.qtyValue * row.priceValue)}',
-            style: theme.textTheme.titleSmall,
-          ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(child: Text('Item total', style: theme.textTheme.bodySmall)),
+            Text(formatTaka(row.qtyValue * row.priceValue), style: theme.textTheme.titleSmall),
+          ],
         ),
       ],
     );
@@ -572,51 +595,43 @@ class _TotalsBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final matches = printed == null || (printed! - linesTotal).abs() <= 0.5;
-    final color = printed == null ? AppColors.textSecondary : (matches ? AppColors.success : AppColors.error);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: AppRadius.card,
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    final color = printed == null ? DesignInk.subtitle : (matches ? DesignLook.approveText : DesignLook.dangerText);
+    return DesignFormSection(
+      title: 'Total',
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Lines add up to', style: theme.textTheme.bodyMedium)),
+            Text(formatTaka(linesTotal), style: theme.textTheme.titleMedium),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Total printed on the bill',
+            helperText: helper ?? 'Optional: type it to check the lines',
+          ),
+        ),
+        if (printed != null) ...[
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              Expanded(child: Text('Lines add up to', style: theme.textTheme.bodyMedium)),
-              Text(formatTaka(linesTotal), style: theme.textTheme.titleMedium),
+              Icon(matches ? Icons.check_circle_outlined : Icons.error_outline_rounded, size: 20, color: color),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  matches
+                      ? 'Matches the printed total'
+                      : 'Off by ${formatTaka((printed! - linesTotal).abs())}, check prices and quantities',
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Total printed on the bill',
-              helperText: helper ?? 'Optional: type it to check the lines',
-            ),
-          ),
-          if (printed != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Icon(matches ? Icons.check_circle_rounded : Icons.error_rounded, size: 18, color: color),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    matches
-                        ? 'Matches the printed total'
-                        : 'Off by ${formatTaka((printed! - linesTotal).abs())} — check prices and quantities',
-                    style: theme.textTheme.bodySmall?.copyWith(color: color),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
-      ),
+      ],
     );
   }
 }
@@ -630,25 +645,25 @@ class _OcrTextPanel extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: _Section(
-        title: 'TEXT FOUND ON THE BILL',
+      child: DesignFormSection(
+        title: 'Text found on the bill',
         trailing: TextButton.icon(
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: text));
-            if (context.mounted) AppFeedback.info(context, 'Copied all text.');
+            if (context.mounted) AppFeedback.info(context, 'Copied all text');
           },
-          icon: const Icon(Icons.copy_rounded, size: 16),
+          icon: const Icon(Icons.copy_rounded, size: 18),
           label: const Text('Copy all'),
         ),
         children: [
-          Text('Select any part to copy it into the form.', style: theme.textTheme.bodySmall),
+          Text('Select any part to copy it into the form', style: theme.textTheme.bodySmall),
           const SizedBox(height: AppSpacing.sm),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 240),
             child: SingleChildScrollView(
               child: SelectableText(
                 text.trim().isEmpty ? '(No text found. Try a sharper photo.)' : text,
-                style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', color: AppColors.textPrimary),
+                style: serialStyle.copyWith(fontWeight: FontWeight.w400, height: 1.4),
               ),
             ),
           ),
@@ -659,60 +674,29 @@ class _OcrTextPanel extends StatelessWidget {
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.color, required this.text});
+  const _Banner({required this.icon, required this.color, required this.text});
+  final IconData icon;
   final Color color;
   final String text;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.md),
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textPrimary)),
-      );
-}
-
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children, this.trailing, this.warning});
-  final String title;
-  final List<Widget> children;
-  final Widget? trailing;
-  final String? warning;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: warning != null ? AppColors.warning : AppColors.surface2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+        child: DesignCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  title,
-                  style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.5, color: AppColors.textTertiary),
+                  text,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DesignInk.primary),
                 ),
               ),
-              if (trailing != null) trailing!,
             ],
           ),
-          if (warning != null)
-            Text(warning!, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.warning)),
-          const SizedBox(height: AppSpacing.sm),
-          ...children,
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }

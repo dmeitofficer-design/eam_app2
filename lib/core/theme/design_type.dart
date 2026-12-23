@@ -29,19 +29,20 @@ class DesignInk {
 class DesignType {
   DesignType._();
 
-  /// Oddlini Bold, bundled from assets/fonts (see pubspec.yaml). Elms Sans
+  /// Oddlini Bold, bundled from assets/fonts (see pubspec.yaml). Inter Tight
   /// Bold is only a fallback for characters the font doesn't have.
   static TextStyle oddlini(double size, Color color) => TextStyle(
         fontFamily: 'Oddlini',
-        fontFamilyFallback: [GoogleFonts.elmsSans(fontWeight: FontWeight.w700).fontFamily!],
+        fontFamilyFallback: [GoogleFonts.interTight(fontWeight: FontWeight.w700).fontFamily!],
         fontWeight: FontWeight.w700,
         fontSize: size,
         color: color,
         height: 1.15,
       );
 
+  /// Interface text. Inter Tight: Elms Sans, which this is named after, was hard to read.
   static TextStyle elms(double size, Color color, FontWeight weight) =>
-      GoogleFonts.elmsSans(fontSize: size, color: color, fontWeight: weight, height: 1.2);
+      GoogleFonts.interTight(fontSize: size, color: color, fontWeight: weight, height: 1.2);
 
   static TextStyle google(double size, Color color) =>
       GoogleFonts.googleSans(fontSize: size, color: color, height: 1.2);

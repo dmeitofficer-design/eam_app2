@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../../auth/data/models/user_profile.dart';
@@ -17,6 +18,7 @@ import '../../data/models/deletion_request.dart';
 import '../../data/repositories/approvals_repository.dart';
 import '../delete_or_request.dart';
 import '../../../../core/shell/sub_page.dart';
+import '../../../../shared/widgets/design_kit.dart';
 
 /// Admins review data entry submissions here; super admins also decide
 /// deletion requests. Admins see the status of their own requests.
@@ -87,7 +89,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   Future<String?> _askRejectReason() => askForText(
         context,
         title: 'Reject submission',
-        message: 'The submitter will see your reason.',
+        message: 'The submitter will see your reason',
         hint: 'Reason (optional)',
         confirmLabel: 'Reject',
         destructive: true,
@@ -102,7 +104,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     await _run(
       c.id,
       () => _repo.reviewClient(c.id, approve: approve, reason: reason),
-      approve ? '${c.name} approved.' : '${c.name} rejected.',
+      approve ? '${c.name} approved' : '${c.name} rejected',
     );
   }
 
@@ -116,7 +118,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     await _run(
       m.id,
       () => _repo.reviewMachine(m.id, approve: approve, reason: reason),
-      approve ? '${m.brand} ${m.model} approved.' : '${m.brand} ${m.model} rejected.',
+      approve ? '${m.brand} ${m.model} approved' : '${m.brand} ${m.model} rejected',
     );
   }
 
@@ -135,21 +137,78 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       note = await askForText(
         context,
         title: 'Keep ${r.targetLabel}?',
-        message: 'The deletion request will be rejected.',
+        message: 'The deletion request will be rejected',
         hint: 'Reason (optional)',
-        confirmLabel: 'Reject Request',
+        confirmLabel: 'Reject request',
       );
     }
     if (note == null) return;
     await _run(
       r.id,
       () => _repo.reviewDeletion(r.id, approve: approve, note: note),
-      approve ? '${r.targetLabel} deleted.' : 'Deletion request rejected.',
+      approve ? '${r.targetLabel} deleted' : 'Deletion request rejected',
     );
   }
 
   Future<void> _cancelDeletion(DeletionRequest r) =>
-      _run(r.id, () => _repo.cancelDeletionRequest(r.id), 'Request cancelled.');
+      _run(r.id, () => _repo.cancelDeletionRequest(r.id), 'Request cancelled');
+
+  /// Reject and Approve (or Delete) for the item [key].
+  List<Widget> _decide(
+    String key, {
+    required VoidCallback onApprove,
+    required VoidCallback onReject,
+    bool delete = false,
+  }) {
+    final busy = _busy.contains(key);
+    return [
+      OutlinedButton(
+        onPressed: busy ? null : onReject,
+        style: DesignLook.outlinePill(DesignLook.dangerText),
+        child: const Text('Reject'),
+      ),
+      ElevatedButton(
+        onPressed: busy ? null : onApprove,
+        style: DesignLook.pill(delete ? DesignLook.destroy : DesignLook.approve),
+        child: busy
+            ? SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: DesignInk.subtitle),
+              )
+            : Text(delete ? 'Delete' : 'Approve'),
+      ),
+    ];
+  }
+
+  Widget _myRequest(DeletionRequest r) {
+    final (status, color) = switch (r.status) {
+      'approved' => ('Deleted', DesignLook.approveText),
+      'rejected' => ('Rejected', DesignLook.dangerText),
+      _ => ('Waiting', DesignInk.subtitle),
+    };
+    final reviewer = firstNameOf(r.reviewedByName);
+    return _ItemRow(
+      icon: Icons.delete_outlined,
+      title: r.targetLabel,
+      detail: [
+        r.kindLabel,
+        if (!r.isPending && reviewer.isNotEmpty) '$status by $reviewer',
+        if (r.reviewNote?.isNotEmpty ?? false) r.reviewNote!,
+      ].join(' · '),
+      signature: 'Requested ${DateFormat('d MMM yyyy').format(r.createdAt.toLocal())}',
+      actionsInline: true,
+      actions: [
+        if (r.isPending)
+          OutlinedButton(
+            onPressed: _busy.contains(r.id) ? null : () => _cancelDeletion(r),
+            style: DesignLook.outlinePill(DesignInk.primary),
+            child: const Text('Cancel'),
+          )
+        else
+          Text(status, style: DesignType.elms(14, color, FontWeight.w500)),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +217,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final me = auth.profile;
 
     return Scaffold(
+      backgroundColor: AppColors.surface0,
       appBar: ShellBar(
         leading: const SubPageBackButton(),
         title: const Text('Approvals'),
@@ -165,8 +225,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           if (me.isSuperAdmin)
             TextButton.icon(
               onPressed: () => context.push('/trash'),
-              icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-              label: const Text('Trash'),
+              icon: const Icon(Icons.delete_outlined, size: 20),
+              label: Text('Trash', style: DesignType.elms(15, DesignLook.link, FontWeight.w500)),
+              style: TextButton.styleFrom(foregroundColor: DesignLook.link),
             ),
           IconButton(
             tooltip: 'Refresh',
@@ -190,11 +251,16 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(ErrorFormatter.format(_error), textAlign: TextAlign.center),
+              Text(
+                ErrorFormatter.format(_error),
+                textAlign: TextAlign.center,
+                style: DesignType.elms(15, DesignInk.primary, FontWeight.w400),
+              ),
               const SizedBox(height: AppSpacing.md),
               ElevatedButton.icon(
                 onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                style: DesignLook.pill(DesignLook.action),
+                icon: const Icon(Icons.refresh_rounded, size: 20),
                 label: const Text('Retry'),
               ),
             ],
@@ -214,66 +280,70 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         children: [
           _SectionTitle('New submissions', count: _clients.length + _machines.length),
           if (_clients.isEmpty && _machines.isEmpty)
-            const _EmptyNote('Nothing waiting for approval.'),
-          for (final c in _clients)
-            _ReviewCard(
-              icon: Icons.local_hospital_rounded,
-              kind: 'Client',
-              title: c.name,
-              subtitle: [
-                if (c.district.isNotEmpty) c.district,
-                c.division.label,
-                c.facilityType.label,
-              ].join(' · '),
-              by: c.updatedByName,
-              at: c.createdAt,
-              busy: _busy.contains(c.id),
-              onView: () => context.push('/clients/${c.id}'),
-              approveLabel: 'Approve',
-              onApprove: () => _reviewClient(c, true),
-              onReject: () => _reviewClient(c, false),
+            const _EmptyNote('Nothing waiting for approval')
+          else
+            DesignRowCard(
+              children: [
+                for (final c in _clients)
+                  _ItemRow(
+                    icon: Icons.local_hospital_outlined,
+                    title: c.name,
+                    // A set: district and division often share a name (Dhaka).
+                    detail: {
+                      'Client',
+                      if (c.district.isNotEmpty) c.district,
+                      c.division.label,
+                      c.facilityType.label,
+                    }.join(' · '),
+                    signature: _signature('Sent', c.updatedByName, c.createdAt),
+                    onTap: () => context.push('/clients/${c.id}'),
+                    actions: _decide(c.id, onApprove: () => _reviewClient(c, true), onReject: () => _reviewClient(c, false)),
+                  ),
+                for (final p in _machines)
+                  _ItemRow(
+                    icon: Icons.precision_manufacturing_outlined,
+                    title: '${p.machine.brand} ${p.machine.model}',
+                    detail: 'Machine · ${p.machine.machineType.label} at ${p.clientName}',
+                    signature: _signature('Sent', p.machine.updatedByName, p.machine.createdAt),
+                    onTap: () => context.push('/clients/${p.machine.hospitalId}/machine/${p.machine.id}'),
+                    actions: _decide(
+                      p.machine.id,
+                      onApprove: () => _reviewMachine(p, true),
+                      onReject: () => _reviewMachine(p, false),
+                    ),
+                  ),
+              ],
             ),
-          for (final p in _machines)
-            _ReviewCard(
-              icon: Icons.precision_manufacturing_rounded,
-              kind: 'Machine',
-              title: '${p.machine.brand} ${p.machine.model}',
-              subtitle: '${p.machine.machineType.label} at ${p.clientName}',
-              by: p.machine.updatedByName,
-              at: p.machine.createdAt,
-              busy: _busy.contains(p.machine.id),
-              onView: () => context.push('/clients/${p.machine.hospitalId}/machine/${p.machine.id}'),
-              approveLabel: 'Approve',
-              onApprove: () => _reviewMachine(p, true),
-              onReject: () => _reviewMachine(p, false),
-            ),
-
+          const SizedBox(height: AppSpacing.lg),
           if (me.isSuperAdmin) ...[
-            const SizedBox(height: AppSpacing.lg),
             _SectionTitle('Deletion requests', count: toReview.length),
-            if (toReview.isEmpty) const _EmptyNote('No deletion requests waiting.'),
-            for (final r in toReview)
-              _ReviewCard(
-                icon: Icons.delete_outline_rounded,
-                kind: '${r.kindLabel} deletion',
-                title: r.targetLabel,
-                subtitle: (r.reason?.isNotEmpty ?? false) ? 'Reason: ${r.reason}' : null,
-                by: r.requestedByName,
-                at: r.createdAt,
-                busy: _busy.contains(r.id),
-                onView: r.targetLink == null ? null : () => context.push(r.targetLink!),
-                approveLabel: 'Delete',
-                approveIsDestructive: true,
-                onApprove: () => _reviewDeletion(r, true),
-                onReject: () => _reviewDeletion(r, false),
+            if (toReview.isEmpty)
+              const _EmptyNote('No deletion requests waiting')
+            else
+              DesignRowCard(
+                children: [
+                  for (final r in toReview)
+                    _ItemRow(
+                      icon: Icons.delete_outlined,
+                      title: r.targetLabel,
+                      detail: [r.kindLabel, if (r.reason?.isNotEmpty ?? false) 'Reason: ${r.reason}'].join(' · '),
+                      signature: _signature('Requested', r.requestedByName, r.createdAt),
+                      onTap: r.targetLink == null ? null : () => context.push(r.targetLink!),
+                      actions: _decide(
+                        r.id,
+                        delete: true,
+                        onApprove: () => _reviewDeletion(r, true),
+                        onReject: () => _reviewDeletion(r, false),
+                      ),
+                    ),
+                ],
               ),
-          ],
-
-          if (!me.isSuperAdmin) ...[
-            const SizedBox(height: AppSpacing.lg),
+          ] else ...[
             _SectionTitle('My deletion requests', count: mine.where((r) => r.isPending).length),
-            if (mine.isEmpty) const _EmptyNote('You have not requested any deletions.'),
-            for (final r in mine) _MyRequestTile(request: r, onCancel: () => _cancelDeletion(r)),
+            if (mine.isEmpty)
+              const _EmptyNote('You have not requested any deletions')
+            else
+              DesignRowCard(children: [for (final r in mine) _myRequest(r)]),
           ],
           const SizedBox(height: AppSpacing.xl),
         ],
@@ -282,35 +352,35 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 }
 
+/// Who sent an item and when; the same line on every item.
+String _signature(String verb, String? by, DateTime at) {
+  final local = at.toLocal();
+  final thisYear = local.year == DateTime.now().year;
+  return [
+    by == null ? verb : '$verb by ${firstNameOf(by)}',
+    DateFormat(thisYear ? 'd MMM, h:mm a' : 'd MMM yyyy, h:mm a').format(local),
+  ].join(' · ');
+}
+
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text, {required this.count});
   final String text;
   final int count;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Row(
-        children: [
-          Text(
-            text.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text.rich(
+          TextSpan(
+            text: text,
+            style: DesignType.elms(15, DesignInk.primary, FontWeight.w600),
+            children: [
+              if (count > 0)
+                TextSpan(text: '  $count', style: DesignType.elms(13, DesignInk.subtitle, FontWeight.w400)),
+            ],
           ),
-          if (count > 0) ...[
-            const SizedBox(width: AppSpacing.xs),
-            Badge(label: Text('$count'), backgroundColor: AppColors.warning),
-          ],
-          const SizedBox(width: AppSpacing.sm),
-          const Expanded(child: Divider()),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
 class _EmptyNote extends StatelessWidget {
@@ -318,147 +388,98 @@ class _EmptyNote extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall,
+  Widget build(BuildContext context) => DesignCard(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(text, style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400)),
         ),
       );
 }
 
-class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({
+/// One item: what it is, its details and its signature line. [actions] sit
+/// on the right when there is room, below the text on phones.
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({
     required this.icon,
-    required this.kind,
     required this.title,
-    this.subtitle,
-    this.by,
-    required this.at,
-    required this.busy,
-    this.onView,
-    required this.approveLabel,
-    this.approveIsDestructive = false,
-    required this.onApprove,
-    required this.onReject,
+    required this.detail,
+    required this.signature,
+    this.onTap,
+    required this.actions,
+    this.actionsInline = false,
   });
 
   final IconData icon;
-  final String kind;
   final String title;
-  final String? subtitle;
-  final String? by;
-  final DateTime at;
-  final bool busy;
-  final VoidCallback? onView;
-  final String approveLabel;
-  final bool approveIsDestructive;
-  final VoidCallback onApprove;
-  final VoidCallback onReject;
+  final String detail;
+  final String signature;
+
+  /// Opens the item; shown by the arrow after its title.
+  final VoidCallback? onTap;
+  final List<Widget> actions;
+
+  /// Keep [actions] beside the text on phones too.
+  final bool actionsInline;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
-    final approveColor = approveIsDestructive ? AppColors.error : AppColors.success;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final small = DesignType.elms(13, DesignInk.subtitle, FontWeight.w400);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Flexible(child: Text(title, style: DesignType.elms(16, DesignInk.primary, FontWeight.w500))),
+            if (onTap != null) Icon(Icons.chevron_right_rounded, size: 20, color: DesignInk.subtitle),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(detail, style: small),
+        const SizedBox(height: 4),
+        Text(signature, style: small),
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: actions,
+    );
+
+    return InkWell(
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final inline = actionsInline || box.maxWidth >= 600;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, inline ? 12 : 8),
+            child: Row(
               children: [
-                Icon(icon, color: AppColors.accent, size: 22),
-                const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(kind.toUpperCase(),
-                          style: theme.textTheme.labelSmall?.copyWith(color: muted, letterSpacing: 1)),
-                      Text(title, style: theme.textTheme.titleSmall),
-                      if (subtitle != null) Text(subtitle!, style: theme.textTheme.bodySmall),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (by != null) 'By ${firstNameOf(by)}',
-                          DateFormat('d MMM yyyy, h:mm a').format(at.toLocal()),
-                        ].join(' · '),
-                        style: theme.textTheme.labelSmall?.copyWith(color: muted, fontSize: 10),
+                      Icon(icon, size: 20, color: DesignInk.subtitle),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            text,
+                            if (!inline) ...[const SizedBox(height: 4), buttons],
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
+                if (inline) ...[const SizedBox(width: 12), buttons],
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              alignment: WrapAlignment.end,
-              children: [
-                if (onView != null)
-                  TextButton(onPressed: busy ? null : onView, child: const Text('View')),
-                OutlinedButton(
-                  onPressed: busy ? null : onReject,
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
-                  child: const Text('Reject'),
-                ),
-                ElevatedButton(
-                  onPressed: busy ? null : onApprove,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: approveColor,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 38),
-                  ),
-                  child: busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(approveLabel),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MyRequestTile extends StatelessWidget {
-  const _MyRequestTile({required this.request, required this.onCancel});
-  final DeletionRequest request;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = request;
-    final (label, color) = switch (r.status) {
-      'approved' => ('Deleted', AppColors.success),
-      'rejected' => ('Rejected', AppColors.error),
-      _ => ('Waiting', AppColors.warning),
-    };
-    final note = (r.reviewNote?.isNotEmpty ?? false) ? ' — ${r.reviewNote}' : '';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: ListTile(
-        title: Text('${r.kindLabel}: ${r.targetLabel}'),
-        subtitle: Text(
-          r.isPending
-              ? 'Requested ${DateFormat('d MMM yyyy').format(r.createdAt.toLocal())}'
-              : '$label by ${firstNameOf(r.reviewedByName)}$note',
-        ),
-        trailing: r.isPending
-            ? TextButton(onPressed: onCancel, child: const Text('Cancel'))
-            : Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+          );
+        },
       ),
     );
   }

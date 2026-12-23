@@ -34,6 +34,44 @@ class DesignLook {
   static const blueLine = Color(0xFF4CC3F2);
   static const gradient = LinearGradient(colors: [blueDeep, blueLight]);
   static const danger = DesignInk.delete;
+
+  /// The app accent, with dark text on it (9 : 1; white is only 1.9 : 1).
+  static const action = AppColors.accent;
+  static const onAction = Color(0xFF231F20);
+
+  /// The accent as text: darker on light backgrounds so it stays readable.
+  static Color get link => _dark ? action : const Color(0xFF2A719E);
+
+  /// Green and red fills that carry white text, and the same as text.
+  static const approve = Color(0xFF15803D);
+  static const destroy = Color(0xFFDC2626);
+  static Color get approveText => _dark ? AppColors.success : const Color(0xFF166534);
+  static Color get warnText => _dark ? AppColors.warning : const Color(0xFFA04A08);
+  static Color get dangerText => _dark ? AppColors.error : destroy;
+
+  /// Solid pill button; dark text on [action], white on the green and red.
+  static ButtonStyle pill(Color color, {double height = 40}) => ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: color == action ? onAction : Colors.white,
+        elevation: 0,
+        minimumSize: Size(0, height),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        shape: const StadiumBorder(),
+        textStyle: DesignType.elms(15, Colors.white, FontWeight.w600),
+      );
+
+  /// Quiet outlined pill button; [color] is its text.
+  static ButtonStyle outlinePill(Color color) => OutlinedButton.styleFrom(
+        foregroundColor: color,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        shape: const StadiumBorder(),
+        side: BorderSide(color: DesignInk.primary.withValues(alpha: 0.24)),
+        textStyle: DesignType.elms(15, color, FontWeight.w500),
+      );
+
+  /// Divider inside a card.
+  static Color get hairline => DesignInk.primary.withValues(alpha: 0.08);
 }
 
 /// Outlined field of the Users form.
@@ -172,6 +210,122 @@ class DesignCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: padding, child: child),
+      );
+}
+
+/// Text, fields and buttons of the form pages (bills, settings) and their sheets.
+class DesignFormTheme extends StatelessWidget {
+  const DesignFormTheme({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final body = DesignType.elms(15, DesignInk.primary, FontWeight.w400);
+    final small = DesignType.elms(14, DesignInk.subtitle, FontWeight.w400);
+    OutlineInputBorder line(Color color, [double width = 1]) =>
+        OutlineInputBorder(borderRadius: AppRadius.inputField, borderSide: BorderSide(color: color, width: width));
+    final edge = DesignInk.primary.withValues(alpha: 0.16);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          titleMedium: DesignType.elms(18, DesignInk.primary, FontWeight.w600),
+          titleSmall: DesignType.elms(16, DesignInk.primary, FontWeight.w500),
+          bodyLarge: body,
+          bodyMedium: body,
+          bodySmall: small.copyWith(height: 1.35),
+        ),
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          fillColor: AppColors.surface0,
+          labelStyle: small,
+          floatingLabelStyle: small,
+          hintStyle: small,
+          helperStyle: small.copyWith(fontSize: 13),
+          errorStyle: DesignType.elms(13, DesignLook.dangerText, FontWeight.w400),
+          helperMaxLines: 2,
+          errorMaxLines: 2,
+          border: line(edge),
+          enabledBorder: line(edge),
+          focusedBorder: line(DesignLook.link, 1.5),
+          errorBorder: line(DesignLook.dangerText),
+          focusedErrorBorder: line(DesignLook.dangerText, 1.5),
+        ),
+        // Not copyWith: the app's textColor would override both styles.
+        listTileTheme: ListTileThemeData(
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          iconColor: DesignInk.subtitle,
+          titleTextStyle: DesignType.elms(16, DesignInk.primary, FontWeight.w500),
+          subtitleTextStyle: small.copyWith(height: 1.35),
+        ),
+        checkboxTheme: theme.checkboxTheme.copyWith(checkColor: const WidgetStatePropertyAll(DesignLook.onAction)),
+        elevatedButtonTheme: ElevatedButtonThemeData(style: DesignLook.pill(DesignLook.action, height: 48)),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: DesignLook.outlinePill(DesignInk.primary)
+              .copyWith(minimumSize: const WidgetStatePropertyAll(Size(0, 48))),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: DesignLook.link,
+            textStyle: DesignType.elms(15, DesignLook.link, FontWeight.w500),
+          ),
+        ),
+        dividerTheme: theme.dividerTheme.copyWith(color: DesignLook.hairline),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A heading with its card below, as the months on the purchases list and the settings.
+class DesignFormSection extends StatelessWidget {
+  const DesignFormSection({super.key, required this.title, required this.children, this.trailing, this.warning});
+  final String title;
+  final List<Widget> children;
+  final Widget? trailing;
+  final String? warning;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
+                if (trailing != null) trailing!,
+              ],
+            ),
+          ),
+          if (warning != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Text(warning!, style: DesignType.elms(14, DesignLook.warnText, FontWeight.w500)),
+            ),
+          DesignCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
+        ],
+      );
+}
+
+/// Card of rows with a hairline between them.
+class DesignRowCard extends StatelessWidget {
+  const DesignRowCard({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DesignCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (final (i, row) in children.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: DesignLook.hairline),
+              row,
+            ],
+          ],
+        ),
       );
 }
 

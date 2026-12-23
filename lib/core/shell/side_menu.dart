@@ -68,10 +68,9 @@ Future<void> showSideMenu(BuildContext context) {
 bool _fromLeft(BuildContext context) => MediaQuery.of(context).size.width >= AppConstants.tabletBreakpoint;
 
 class _Entry {
-  const _Entry(this.icon, this.label, this.onTap, {this.badge = 0, this.subtitle});
+  const _Entry(this.icon, this.label, this.onTap, {this.badge = 0});
   final IconData icon;
   final String label;
-  final String? subtitle;
   final VoidCallback onTap;
   final int badge;
 }
@@ -113,25 +112,24 @@ class _SideMenu extends StatelessWidget {
     }
 
     final shortcuts = [
-      if (me.canSeeEngineers) _Entry(Icons.engineering_rounded, 'Engineers', () => go('/engineers')),
+      if (me.canSeeEngineers) _Entry(Icons.engineering_outlined, 'Engineers', () => go('/engineers')),
       if (me.isAdmin)
-        _Entry(Icons.fact_check_rounded, 'Approvals', () => go('/approvals'), badge: awaiting),
-      if (me.isAdmin) _Entry(Icons.manage_accounts_rounded, 'Users', () => go('/users')),
-      if (me.isAdmin) _Entry(Icons.precision_manufacturing_rounded, 'Machine Library', openLibrary),
+        _Entry(Icons.fact_check_outlined, 'Approvals', () => go('/approvals'), badge: awaiting),
+      if (me.isAdmin) _Entry(Icons.manage_accounts_outlined, 'Users', () => go('/users')),
+      if (me.isAdmin) _Entry(Icons.precision_manufacturing_outlined, 'Machine Library', openLibrary),
       if (me.isAdmin)
-        _Entry(Icons.business_rounded, 'Company Settings', () {
+        _Entry(Icons.business_outlined, 'Company Settings', () {
           HapticFeedback.selectionClick();
           final nav = Navigator.of(context)..pop();
           nav.push(MaterialPageRoute<void>(builder: (_) => const CompanySettingsPage()));
-        }, subtitle: 'Bank, signatory, VAT and AIT on bills',),
-      _Entry(Icons.notifications_rounded, 'Notifications', () => go('/notifications'), badge: unread),
-      if (me.canSeeTrash) _Entry(Icons.delete_outline_rounded, 'Trash', () => go('/trash')),
+        }),
+      _Entry(Icons.notifications_outlined, 'Notifications', () => go('/notifications'), badge: unread),
+      if (me.canSeeTrash) _Entry(Icons.delete_outlined, 'Trash', () => go('/trash')),
     ];
     final account = [
-      _Entry(Icons.person_rounded, 'My Profile', () => go('/profile'), subtitle: 'Name and account details'),
-      _Entry(Icons.lock_reset_rounded, 'Change Password', () => go('/change-password')),
-      _Entry(Icons.gpp_good_rounded, 'Device Security', () => go('/device-management'),
-          subtitle: 'Devices signed in to your account',),
+      _Entry(Icons.person_outlined, 'My Profile', () => go('/profile')),
+      _Entry(Icons.lock_reset_outlined, 'Change Password', () => go('/change-password')),
+      _Entry(Icons.gpp_good_outlined, 'Device Security', () => go('/device-management')),
     ];
 
     return _panel(context, me, shortcuts, account, width, go);
@@ -159,8 +157,8 @@ class _SideMenu extends StatelessWidget {
           elevation: 12,
           shadowColor: Colors.black45,
           borderRadius: left
-              ? const BorderRadius.horizontal(right: Radius.circular(22))
-              : const BorderRadius.horizontal(left: Radius.circular(22)),
+              ? const BorderRadius.horizontal(right: Radius.circular(20))
+              : const BorderRadius.horizontal(left: Radius.circular(20)),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: width < 440 ? width * 0.88 : 380,
@@ -169,41 +167,21 @@ class _SideMenu extends StatelessWidget {
               left: left,
               right: !left,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 18),
+                padding: const EdgeInsets.all(8),
                 children: [
                   _ProfileHeader(profile: me, onTap: () => go('/profile')),
-                  const SizedBox(height: 18),
                   const _Label('Shortcuts'),
-                  const SizedBox(height: 8),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.75,
-                    children: [for (final e in shortcuts) _Tile(entry: e)],
-                  ),
-                  const SizedBox(height: 18),
+                  _Group(children: [for (final e in shortcuts) _Row(entry: e)]),
                   const _Label('Settings & account'),
-                  const SizedBox(height: 8),
-                  DesignCard(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      children: [
-                        const _ThemeRow(),
-                        for (final e in account) _Row(entry: e),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+                  _Group(children: [const _ThemeRow(), for (final e in account) _Row(entry: e)]),
+                  const SizedBox(height: 16),
                   _LogoutButton(onPressed: () {
                     final nav = Navigator.of(context);
                     final shell = nav.context;
                     nav.pop();
                     confirmLogout(shell);
                   },),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   const Center(child: DeveloperFooter()),
                 ],
               ),
@@ -222,65 +200,65 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: DesignLook.gradient),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 4, 14),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: const BoxDecoration(gradient: DesignLook.gradient),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(child: Text('Menu', style: DesignType.oddlini(21, Colors.white))),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Material(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      DecoratedBox(
-                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: RoleAvatar(role: profile.role, size: 46),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              profile.displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesignType.elms(16, Colors.white, FontWeight.w600),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              [profile.role.label, if (profile.email != null) profile.email!].join('  ·  '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesignType.elms(12, Colors.white.withValues(alpha: 0.85), FontWeight.w300),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded, color: Colors.white),
-                    ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Menu', style: DesignType.oddlini(20, Colors.white))),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
                   ),
+                ],
+              ),
+            ),
+            InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    // The avatar's own surface, so its figure shows in dark mode.
+                    DecoratedBox(
+                      decoration: BoxDecoration(color: AppColors.surface0, shape: BoxShape.circle),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: RoleAvatar(role: profile.role, size: 44),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesignType.elms(16, Colors.white, FontWeight.w600),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [profile.role.label, if (profile.email != null) profile.email!].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesignType.elms(13, Colors.white, FontWeight.w400),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 20),
+                  ],
                 ),
               ),
             ),
@@ -297,53 +275,32 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 4),
+        padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
         child: Text(text, style: DesignType.elms(13, DesignInk.subtitle, FontWeight.w500)),
       );
 }
 
-/// Shortcut tile: icon in a white circle over the label.
-class _Tile extends StatelessWidget {
-  const _Tile({required this.entry});
-  final _Entry entry;
+/// Card of menu rows; one height, icon column and label column for all.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: DesignLook.fill,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: entry.onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Badge(
-                isLabelVisible: entry.badge > 0,
-                label: Text(entry.badge > 99 ? '99+' : '${entry.badge}'),
-                backgroundColor: AppColors.warning,
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: AppColors.surface0, shape: BoxShape.circle),
-                  child: Icon(entry.icon, size: 20, color: DesignLook.blueDeep),
-                ),
-              ),
-              Text(
-                entry.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DesignType.elms(14, DesignInk.primary, FontWeight.w500),
-              ),
-            ],
+  Widget build(BuildContext context) => DesignCard(
+        padding: EdgeInsets.zero,
+        child: ListTileTheme(
+          data: ListTileTheme.of(context).copyWith(
+            dense: true,
+            minTileHeight: 44,
+            minVerticalPadding: 0,
+            horizontalTitleGap: 12,
+            minLeadingWidth: 20,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: const RoundedRectangleBorder(),
           ),
+          child: Column(children: children),
         ),
-      ),
-    );
-  }
+      );
 }
 
 class _Row extends StatelessWidget {
@@ -353,14 +310,25 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         onTap: entry.onTap,
-        dense: true,
-        visualDensity: VisualDensity.compact,
-        leading: Icon(entry.icon, color: DesignInk.primary, size: 22),
+        leading: Icon(entry.icon, color: DesignInk.subtitle, size: 20),
         title: Text(entry.label, style: DesignType.elms(15, DesignInk.primary, FontWeight.w400)),
-        subtitle: entry.subtitle == null
-            ? null
-            : Text(entry.subtitle!, style: DesignType.elms(12, DesignInk.subtitle, FontWeight.w300)),
-        trailing: Icon(Icons.chevron_right_rounded, color: DesignInk.subtitle),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (entry.badge > 0) ...[
+              Badge(
+                label: Text(entry.badge > 99 ? '99+' : '${entry.badge}'),
+                backgroundColor: DesignLook.action,
+                textColor: DesignLook.onAction,
+                largeSize: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                textStyle: DesignType.elms(12, DesignLook.onAction, FontWeight.w600),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Icon(Icons.chevron_right_rounded, color: DesignInk.subtitle, size: 20),
+          ],
+        ),
       );
 }
 
@@ -370,20 +338,16 @@ class _ThemeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
         valueListenable: ThemeController.themeModeNotifier,
-        builder: (context, _, __) {
-          final dark = ThemeController.isDarkMode;
-          return SwitchListTile.adaptive(
-            dense: true,
-            visualDensity: VisualDensity.compact,
-            value: dark,
-            onChanged: (_) {
-              HapticFeedback.selectionClick();
-              ThemeController.toggleTheme();
-            },
-            secondary: Icon(dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: DesignInk.primary),
-            title: Text('Dark mode', style: DesignType.elms(15, DesignInk.primary, FontWeight.w400)),
-          );
-        },
+        builder: (context, _, __) => SwitchListTile.adaptive(
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          value: ThemeController.isDarkMode,
+          onChanged: (_) {
+            HapticFeedback.selectionClick();
+            ThemeController.toggleTheme();
+          },
+          secondary: Icon(Icons.dark_mode_outlined, color: DesignInk.subtitle, size: 20),
+          title: Text('Dark mode', style: DesignType.elms(15, DesignInk.primary, FontWeight.w400)),
+        ),
       );
 }
 
@@ -393,15 +357,16 @@ class _LogoutButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 50,
+        height: 44,
         child: OutlinedButton.icon(
           onPressed: onPressed,
           icon: const Icon(Icons.logout_rounded, size: 20),
-          label: Text('Log out', style: DesignType.elms(15, DesignLook.danger, FontWeight.w600)),
+          label: Text('Log out', style: DesignType.elms(15, DesignLook.dangerText, FontWeight.w500)),
           style: OutlinedButton.styleFrom(
-            foregroundColor: DesignLook.danger,
+            foregroundColor: DesignLook.dangerText,
+            backgroundColor: DesignLook.surface,
             shape: const StadiumBorder(),
-            side: BorderSide(color: DesignLook.danger.withValues(alpha: 0.6), width: 1.2),
+            side: BorderSide(color: DesignLook.fieldLine),
           ),
         ),
       );
