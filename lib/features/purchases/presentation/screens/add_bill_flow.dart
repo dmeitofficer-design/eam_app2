@@ -15,12 +15,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
 import '../../data/models/bill_draft.dart';
 import '../../data/models/ocr_table.dart';
 import '../../data/models/pdf_bill.dart';
 import '../../data/repositories/purchases_repository.dart';
+import '../widgets/purchase_widgets.dart';
 import 'add_bill_page.dart';
 
 enum _Mode { manual, pdf, ocr, ai }
@@ -33,7 +35,7 @@ const _maxFileBytes = 8 * 1024 * 1024;
 
 /// Runs the whole Add bill flow. Returns the new bill's id, or null.
 Future<String?> startAddBill(BuildContext context) async {
-  final mode = await _showSheet<_Mode>(context, (c) => const _ModeSheet());
+  final mode = await showPurchaseSheet<_Mode>(context, (_) => const _ModeSheet());
   if (mode == null || !context.mounted) return null;
 
   Future<BillPrefill>? prefill;
@@ -55,7 +57,7 @@ Future<String?> startAddBill(BuildContext context) async {
       return (draft: parsePdfBill(words), text: pdfText(words));
     }).then((r) => BillPrefill(draft: r.draft, rawText: r.text));
   } else if (mode == _Mode.ai) {
-    final accepted = await _showSheet<bool>(context, (c) => const _AiTermsSheet());
+    final accepted = await showPurchaseSheet<bool>(context, (_) => const _AiTermsSheet());
     if (accepted != true || !context.mounted) return null;
     final file = await _pickBillFile(context, allowPdf: true);
     if (file == null || !context.mounted) return null;
@@ -107,7 +109,7 @@ Future<_PickedFile?> _pickPdf(BuildContext context) async {
 Future<_PickedFile?> _pickBillFile(BuildContext context, {required bool allowPdf}) async {
   try {
     if (_isPhone) {
-      final choice = await _showSheet<String>(context, (c) => _SourceSheet(allowPdf: allowPdf));
+      final choice = await showPurchaseSheet<String>(context, (_) => _SourceSheet(allowPdf: allowPdf));
       if (choice == null) return null;
       if (choice != 'pdf') {
         // Downscaled: sharp enough for serials, small enough to upload quickly.
@@ -148,17 +150,6 @@ String _mime(String name) {
   };
 }
 
-Future<T?> _showSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.surface1,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: builder,
-    );
-
 class _SheetFrame extends StatelessWidget {
   const _SheetFrame({required this.title, required this.children, this.subtitle});
   final String title;
@@ -170,20 +161,13 @@ class _SheetFrame extends StatelessWidget {
     final theme = Theme.of(context);
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(color: AppColors.surface3, borderRadius: AppRadius.chip),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SheetHandle(),
+            Text(title, style: theme.textTheme.titleMedium),
             if (subtitle != null) ...[
               const SizedBox(height: AppSpacing.xxs),
               Text(subtitle!, style: theme.textTheme.bodySmall),
@@ -202,51 +186,48 @@ class _ModeSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget option(_Mode mode, IconData icon, String title, String body, {bool enabled = true}) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: Material(
-            color: AppColors.surface0,
-            borderRadius: AppRadius.card,
-            child: ListTile(
-              enabled: enabled,
-              shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
-              leading: Icon(icon, color: enabled ? AppColors.accent : AppColors.textTertiary),
-              title: Text(title),
-              subtitle: Text(body),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                Navigator.pop(context, mode);
-              },
-            ),
-          ),
+    Widget option(_Mode mode, IconData icon, String title, String body, {bool enabled = true}) => ListTile(
+          enabled: enabled,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(body),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.pop(context, mode);
+          },
         );
+    const line = Divider(height: 1, indent: 40);
 
     return _SheetFrame(
       title: 'Add bill',
-      subtitle: 'Every option ends in the same form; nothing is saved until you check it and tap Save.',
+      subtitle: 'Nothing is saved until you check the form and press Save',
       children: [
-        option(_Mode.manual, Icons.edit_note_rounded, 'Manual', 'Type the bill in yourself.'),
+        option(_Mode.manual, Icons.edit_outlined, 'Manual', 'Type the bill in yourself'),
+        line,
         option(
           _Mode.pdf,
-          Icons.picture_as_pdf_rounded,
+          Icons.picture_as_pdf_outlined,
           'Upload PDF',
-          "The seller's PDF bill (Hitech / ZAB ERP). Read on this device, offline: fills the whole form.",
+          "Fills the form from the seller's PDF (Hitech / ZAB ERP), offline on this device",
         ),
+        line,
         option(
           _Mode.ocr,
-          Icons.document_scanner_rounded,
+          Icons.document_scanner_outlined,
           'Scan (OCR)',
           ocrSupported
-              ? 'Reads the photo on this phone, offline. Fills bill no, date and total; shows the text to copy from.'
-              : 'Available in the Android app (reads the photo on the phone, offline).',
+              ? 'Fills bill no, date and total from a photo, offline on this phone, and shows the text to copy'
+              : 'Only in the Android app',
           enabled: ocrSupported,
         ),
+        line,
         option(
           _Mode.ai,
-          Icons.auto_awesome_rounded,
+          Icons.cloud_upload_outlined,
           'AI-fill (Gemini)',
-          'Google Gemini reads the photo or PDF and fills the whole form. Needs internet.',
+          'Google Gemini fills the form from a photo or PDF, needs internet',
         ),
       ],
     );
@@ -260,21 +241,21 @@ class _SourceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _SheetFrame(
         title: 'Bill photo',
-        subtitle: 'Lay the bill flat in good light; keep the serial numbers sharp.',
+        subtitle: 'Lay the bill flat in good light; keep the serial numbers sharp',
         children: [
           ListTile(
-            leading: const Icon(Icons.photo_camera_rounded),
+            leading: const Icon(Icons.photo_camera_outlined),
             title: const Text('Take a photo'),
             onTap: () => Navigator.pop(context, 'camera'),
           ),
           ListTile(
-            leading: const Icon(Icons.photo_library_rounded),
+            leading: const Icon(Icons.photo_library_outlined),
             title: const Text('Choose from gallery'),
             onTap: () => Navigator.pop(context, 'gallery'),
           ),
           if (allowPdf)
             ListTile(
-              leading: const Icon(Icons.picture_as_pdf_rounded),
+              leading: const Icon(Icons.picture_as_pdf_outlined),
               title: const Text('Choose a PDF or image file'),
               onTap: () => Navigator.pop(context, 'pdf'),
             ),
@@ -301,7 +282,7 @@ class _AiTermsSheetState extends State<_AiTermsSheet> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: AppColors.warning),
+              Icon(icon, size: 20, color: DesignInk.subtitle),
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
             ],
@@ -310,16 +291,24 @@ class _AiTermsSheetState extends State<_AiTermsSheet> {
 
     return _SheetFrame(
       title: 'Before you use AI-fill',
-      subtitle: 'AI-fill uses the free tier of the Google Gemini API.',
+      subtitle: 'AI-fill uses the free tier of the Google Gemini API',
       children: [
-        point(Icons.cloud_upload_rounded,
-            'The bill photo or PDF is sent to Google to be read. It leaves DME\'s systems.',),
-        point(Icons.policy_rounded,
-            'On the free tier, Google may use what you send to improve its products (Gemini API terms).',),
-        point(Icons.lock_rounded,
-            'Don\'t scan bills with information you\'re not allowed to share outside the company.',),
-        point(Icons.fact_check_rounded,
-            'The AI can misread numbers and serials. Check every field before you save.',),
+        point(
+          Icons.cloud_upload_outlined,
+          'The bill photo or PDF is sent to Google to be read. It leaves DME\'s systems.',
+        ),
+        point(
+          Icons.policy_outlined,
+          'On the free tier, Google may use what you send to improve its products (Gemini API terms).',
+        ),
+        point(
+          Icons.lock_outlined,
+          'Don\'t scan bills with information you\'re not allowed to share outside the company.',
+        ),
+        point(
+          Icons.fact_check_outlined,
+          'The AI can misread numbers and serials. Check every field before you save.',
+        ),
         const SizedBox(height: AppSpacing.xs),
         CheckboxListTile(
           value: _agreed,
@@ -337,7 +326,6 @@ class _AiTermsSheetState extends State<_AiTermsSheet> {
             Expanded(
               child: OutlinedButton(
                 onPressed: () => Navigator.pop(context, false),
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
                 child: const Text('Cancel'),
               ),
             ),
@@ -345,7 +333,6 @@ class _AiTermsSheetState extends State<_AiTermsSheet> {
             Expanded(
               child: ElevatedButton(
                 onPressed: _agreed ? () => Navigator.pop(context, true) : null,
-                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
                 child: const Text('Continue'),
               ),
             ),

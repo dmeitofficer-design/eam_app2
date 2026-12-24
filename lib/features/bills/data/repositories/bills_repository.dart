@@ -12,6 +12,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/cache/offline_cache.dart';
 import '../../../challans/data/challan_pdf.dart';
 import '../../../challans/data/models/delivery_challan.dart';
+import '../../../clients/data/models/hospital_client.dart';
+import '../../../ledger/data/client_ledger.dart';
+import '../../../ledger/data/statement_pdf.dart';
 import '../bill_pdf.dart';
 import '../letterhead.dart';
 import '../models/bill.dart';
@@ -185,6 +188,19 @@ class BillsRepository {
   Future<Uint8List> receiptPdf(Bill b, BillPayment p) async {
     final now = await _settingsOrDefault();
     return buildReceiptPdf(b, p, settings: now, letterhead: await letterheadFor(b.company ?? now, bill: true));
+  }
+
+  /// A money receipt for an advance or old due payment, on today's letterhead.
+  Future<Uint8List> ledgerReceiptPdf(HospitalClient c, LedgerEntry e) async {
+    final now = await _settingsOrDefault();
+    return buildLedgerReceiptPdf(e,
+        clientName: c.name, clientAddress: c.address, settings: now, letterhead: await letterheadFor(now, bill: true),);
+  }
+
+  /// The client's ledger as a statement, on today's letterhead.
+  Future<Uint8List> statementPdf(HospitalClient c, ClientLedger ledger) async {
+    final now = await _settingsOrDefault();
+    return buildStatementPdf(c, ledger, settings: now, letterhead: await letterheadFor(now, bill: true));
   }
 
   /// The challan as printed, on today's letterhead if it's on for challans.

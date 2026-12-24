@@ -2,6 +2,7 @@
 
 import '../../../../core/shell/shell_bar.dart';
 import '../../../challans/presentation/widgets/client_challans_panel.dart';
+import '../../../ledger/presentation/client_ledger_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -318,6 +319,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                               ServiceHistoryPanel(clientId: widget.clientId),
                             ],
                             if (profile?.canUsePortal ?? false) ...[
+                              const SizedBox(height: AppSpacing.lg),
+                              ClientLedgerPanel(clientId: widget.clientId),
                               const SizedBox(height: AppSpacing.lg),
                               ClientChallansPanel(clientId: widget.clientId),
                             ],

@@ -12,11 +12,13 @@ class UpdatedByLabel extends StatelessWidget {
     required this.name,
     this.at,
     this.prefix = 'Updated by',
+    this.style,
   });
 
   final String? name;
   final DateTime? at;
   final String prefix;
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -26,10 +28,11 @@ class UpdatedByLabel extends StatelessWidget {
     final when = at == null ? '' : ' · ${DateFormat('d MMM yyyy').format(at!.toLocal())}';
     return Text(
       '$prefix $who$when',
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            fontSize: 10,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-          ),
+      style: style ??
+          Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+              ),
     );
   }
 }

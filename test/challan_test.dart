@@ -41,6 +41,8 @@ void main() {
     expect(m.canApproveChallans, isTrue);
     expect(m.canManagePurchases, isTrue);
     expect(m.canSeeTrash, isTrue);
+    expect(m.canAddClients && m.needsApproval && m.canRecordPayments, isTrue);
+    expect(_as('accountant').canAddClients, isFalse);
     expect(m.isAdmin || m.canSeeEngineers || m.canSubmit || m.canDelete, isFalse);
     for (final r in ['user', 'data_entry']) {
       expect(_as(r).canUsePortal, isFalse, reason: r);

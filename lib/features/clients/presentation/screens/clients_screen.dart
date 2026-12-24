@@ -119,9 +119,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= AppConstants.tabletBreakpoint;
     final authState = context.watch<AuthBloc>().state;
-    // Data entry operators can add too; their clients wait for approval.
+    // Operators and managers can add too; their clients wait for approval.
     final canAdd =
-        authState is AuthAuthenticated && authState.profile.canSubmit;
+        authState is AuthAuthenticated && authState.profile.canAddClients;
     final hPad = isDesktop ? AppSpacing.xl : AppSpacing.md;
 
     return Scaffold(

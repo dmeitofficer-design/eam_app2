@@ -155,6 +155,7 @@ class BillPayment {
     this.note,
     this.createdByName,
     this.createdBy,
+    this.advanceId,
   });
 
   static const methods = ['Cash', 'Cheque', 'Bank transfer', 'Mobile banking', 'Other'];
@@ -172,6 +173,10 @@ class BillPayment {
   final String? createdByName;
   final String? createdBy;
 
+  /// The advance this was taken from (migration 033): it lowers the due, but
+  /// the money was received earlier. Null for money received now.
+  final String? advanceId;
+
   factory BillPayment.fromJson(Map<String, dynamic> j) => BillPayment(
         id: j['id'] as String?,
         paidOn: DateTime.parse(j['paid_on'] as String),
@@ -181,6 +186,7 @@ class BillPayment {
         note: j['note'] as String?,
         createdByName: j['created_by_name'] as String?,
         createdBy: j['created_by'] as String?,
+        advanceId: j['advance_id'] as String?,
       );
 
   /// What add_bill_payment() takes.

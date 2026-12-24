@@ -32,6 +32,7 @@ import 'features/engineers/presentation/bloc/engineers_bloc.dart';
 import 'features/config/presentation/bloc/config_bloc.dart'; 
 import 'features/purchases/data/repositories/purchases_repository.dart';
 import 'features/bills/data/repositories/bills_repository.dart';
+import 'features/ledger/data/ledger_repository.dart';
 import 'features/challans/data/repositories/challans_repository.dart';
 import 'features/notifications/presentation/notifications_cubit.dart';
 import 'features/notifications/presentation/push_notifications.dart';
@@ -89,6 +90,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   late final PurchasesRepository _purchasesRepo = PurchasesRepository();
   late final ChallansRepository _challansRepo = ChallansRepository();
   late final BillsRepository _billsRepo = BillsRepository();
+  late final LedgerRepository _ledgerRepo = LedgerRepository();
 
   // 🌟 Removed inline cascade invocation to prevent race conditions during early navigation tree boots
   late final AuthBloc _authBloc = AuthBloc(authRepository: _authRepo); //[cite: 6]
@@ -108,10 +110,13 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ThemeController.themeModeNotifier.addListener(_onThemeChanged);
     // 🌟 Safely kick off token validation sequence after initial layout evaluation context is established
     _authBloc.add(AuthStarted());
     _push.init();
   }
+
+  void _onThemeChanged() => ThemeController.redrawAll(context);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -125,6 +130,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ThemeController.themeModeNotifier.removeListener(_onThemeChanged);
     _push.dispose();
     _authBloc.close(); //[cite: 6]
     super.dispose(); //[cite: 6]
@@ -146,6 +152,7 @@ class _EamAppState extends State<EamApp> with WidgetsBindingObserver {
         RepositoryProvider<PurchasesRepository>.value(value: _purchasesRepo),
         RepositoryProvider<ChallansRepository>.value(value: _challansRepo),
         RepositoryProvider<BillsRepository>.value(value: _billsRepo),
+        RepositoryProvider<LedgerRepository>.value(value: _ledgerRepo),
         RepositoryProvider<PushNotifications>.value(value: _push),
       ],
       child: MultiBlocProvider(
