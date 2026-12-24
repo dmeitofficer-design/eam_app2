@@ -8,15 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-import '../../../../core/constants/app_constants.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
-import '../../../../core/widgets/error_state_widget.dart';
+import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart';
 import '../../data/models/bill.dart';
 import '../../data/repositories/bills_repository.dart';
-import 'bill_detail_screen.dart';
 import 'bill_form_page.dart';
 
 enum _Filter {
@@ -94,217 +92,74 @@ class _BillsScreenState extends State<BillsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= AppConstants.tabletBreakpoint;
-    final hPad = isDesktop ? AppSpacing.xl : AppSpacing.md;
-    final all = _bills ?? const <Bill>[];
+    final all = _bills;
     final q = _query.trim().toLowerCase();
-    final shown = [
-      for (final b in all)
-        if (_filter.test(b) && (q.isEmpty || b.searchText.contains(q))) b
-    ];
-    final awaiting = all.where((b) => b.isPending).length;
-    final owed = all.fold(0, (s, b) => b.isOwed ? s + b.outstanding : s);
+    final awaiting = all?.where((b) => b.isPending).length ?? 0;
+    final owed = all?.fold(0, (s, b) => b.isOwed ? s + b.outstanding : s) ?? 0;
 
-    return Scaffold(
-      backgroundColor: AppColors.surface0,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                          child: Text(
-                        _bills == null
-                            ? 'Bills against delivery challans'
-                            : '${all.length} bills  ·  $awaiting awaiting approval  ·  Tk ${taka(owed)} owed',
-                        style: theme.textTheme.bodyMedium,
-                      )),
-                      ElevatedButton.icon(
-                        onPressed: _new,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('New bill'),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                          shape: const StadiumBorder(),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextField(
-                    onChanged: (v) => setState(() => _query = v),
-                    decoration: InputDecoration(
-                      hintText: 'Search bill no, customer, PO, challan, item…',
-                      prefixIcon: Icon(Icons.search_rounded, color: AppColors.textTertiary, size: 20),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      for (final f in _Filter.values)
-                        ChoiceChip(
-                          label: Text(f == _Filter.review && awaiting > 0 ? '${f.label} ($awaiting)' : f.label),
-                          selected: _filter == f,
-                          onSelected: (_) {
-                            HapticFeedback.selectionClick();
-                            setState(() => _filter = f);
-                          },
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(height: 1),
-            Expanded(
-              child: _error != null
-                  ? ErrorStateWidget(
-                      rawError: _error!,
-                      onRetry: () {
-                        setState(() => _error = null);
-                        unawaited(_load());
-                      },
-                    )
-                  : _bills == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : RefreshIndicator(
-                          color: AppColors.accent,
-                          backgroundColor: AppColors.surface1,
-                          onRefresh: _load,
-                          child: shown.isEmpty
-                              ? ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  children: [
-                                    const SizedBox(height: 80),
-                                    Icon(Icons.request_quote_rounded, size: 48, color: AppColors.surface3),
-                                    const SizedBox(height: AppSpacing.sm),
-                                    Text(
-                                      all.isEmpty ? 'No bills yet.' : 'No bills match.',
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
-                                    ),
-                                  ],
-                                )
-                              : ListView.separated(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.md),
-                                  itemCount: shown.length,
-                                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-                                  itemBuilder: (_, i) => _BillCard(bill: shown[i], onTap: () => _open(shown[i])),
-                                ),
-                        ),
-            ),
-          ],
+    return DocumentListView<Bill>(
+      title: all == null ? 'Bills' : 'Tk ${taka(owed)} owed',
+      note: all == null
+          ? 'Bills against delivery challans'
+          : '${all.length == 1 ? '1 bill' : '${all.length} bills'} · $awaiting awaiting approval',
+      actions: [
+        ElevatedButton.icon(
+          onPressed: _new,
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: const Text('New bill'),
+          style: DesignLook.pill(DesignLook.action, height: 44),
         ),
-      ),
-    );
-  }
-}
-
-class _BillCard extends StatelessWidget {
-  const _BillCard({required this.bill, required this.onTap});
-  final Bill bill;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final b = bill;
-    return Material(
-      color: AppColors.surface1,
-      borderRadius: AppRadius.card,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.card,
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(borderRadius: AppRadius.card, border: Border.all(color: AppColors.surface2)),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                decoration: BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(AppRadius.sm)),
-                child: Column(
-                  children: [
-                    Text('${b.date.day}', style: theme.textTheme.titleMedium?.copyWith(height: 1.1)),
-                    Text(
-                      DateFormat('MMM yy').format(b.date),
-                      style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${b.billNo}  ·  ${b.clientName}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        decoration: b.isVoid ? TextDecoration.lineThrough : null,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        'Tk ${taka(b.net)}',
-                        if (b.payStatus == PayStatus.partly) 'owed ${taka(b.outstanding)}',
-                        if (b.challanNos.isNotEmpty) b.challanNos.join(', '),
-                      ].join('  ·  '),
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              // Approved bills show what is paid; others their approval state.
-              if (b.canSavePdf) PayStatusChip(bill: b) else BillStatusChip(bill: b),
-            ],
+      ],
+      searchHint: 'Search bill, customer, PO or item',
+      onSearch: (v) => setState(() => _query = v),
+      filters: [
+        for (final f in _Filter.values)
+          (
+            label: f == _Filter.review && awaiting > 0 ? '${f.label} ($awaiting)' : f.label,
+            selected: _filter == f,
+            onTap: () => setState(() => _filter = f),
           ),
-        ),
+      ],
+      items: all == null
+          ? null
+          : [
+              for (final b in all)
+                if (_filter.test(b) && (q.isEmpty || b.searchText.contains(q))) b,
+            ],
+      dateOf: (b) => b.date,
+      rowBuilder: (b, date) => DocRow(
+        client: b.clientName,
+        line: '${b.billNo} · $date',
+        about: b.challanNos.isEmpty ? '' : 'Challan ${b.challanNos.join(', ')}',
+        amount: 'Tk ${taka(b.net)}',
+        // Approved bills show what is paid; others their approval state.
+        statuses: [b.canSavePdf ? payStatus(b) : billStatus(b)],
+        isVoid: b.isVoid,
+        onTap: () => _open(b),
       ),
+      emptyText: (all ?? const []).isEmpty ? 'No bills yet' : 'No bills match',
+      error: _error,
+      onRetry: () {
+        setState(() => _error = null);
+        unawaited(_load());
+      },
+      onRefresh: _load,
     );
   }
 }
 
-class BillStatusChip extends StatelessWidget {
-  const BillStatusChip({super.key, required this.bill});
-  final Bill bill;
+/// Where the bill stands in approval.
+(String, Color) billStatus(Bill b) => b.isVoid
+    ? ('Void', DesignInk.subtitle)
+    : b.isPending
+        ? ('Awaiting approval', DesignLook.warnText)
+        : b.isRejected
+            ? ('Rejected', DesignLook.dangerText)
+            : ('Approved', DesignLook.approveText);
 
-  @override
-  Widget build(BuildContext context) {
-    final b = bill;
-    final (label, color) = b.isVoid
-        ? ('Void', AppColors.textTertiary)
-        : b.isPending
-            ? ('Pending', AppColors.warning)
-            : b.isRejected
-                ? ('Rejected', AppColors.error)
-                : ('Approved', AppColors.success);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
-    );
-  }
-}
+/// What is paid of an approved bill.
+(String, Color) payStatus(Bill b) => switch (b.payStatus) {
+      PayStatus.paid => ('Paid', DesignLook.approveText),
+      PayStatus.partly => ('Tk ${taka(b.outstanding)} owed', DesignLook.warnText),
+      PayStatus.unpaid => ('Unpaid', DesignLook.dangerText),
+    };

@@ -11,16 +11,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/bills/data/models/bill.dart';
 import '../../features/bills/data/repositories/bills_repository.dart';
 import '../../features/ledger/data/client_ledger.dart';
 import '../../features/ledger/data/ledger_repository.dart';
-import '../../core/utils/error_formatter.dart';
+import '../../shared/widgets/design_kit.dart';
+import '../../shared/widgets/document_list.dart';
 import '../constants/app_constants.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_type.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/error_state_widget.dart';
 
 class PortalTab {
   const PortalTab(this.label, this.path);
@@ -138,94 +142,260 @@ class _SalesOverviewScreenState extends State<SalesOverviewScreen> {
     return (data[0] as List<Bill>, data[1] as List<LedgerEntry>);
   }
 
+  void _open(String path) => unawaited(
+        context.push(path).then((_) {
+          if (mounted) setState(() => _data = _get(refresh: false));
+        }),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppColors.surface0,
+        body: FutureBuilder<(List<Bill>, List<LedgerEntry>)>(
+          future: _data,
+          builder: (context, s) {
+            if (s.hasError) {
+              return ErrorStateWidget(rawError: s.error.toString(), onRetry: () => setState(() => _data = _get()));
+            }
+            if (!s.hasData) return Center(child: CircularProgressIndicator(color: DesignLook.link));
+            return RefreshIndicator(
+              color: DesignLook.link,
+              backgroundColor: AppColors.surface1,
+              onRefresh: () async {
+                final f = _get();
+                setState(() => _data = f);
+                await f;
+              },
+              child: _figures(context, s.data!.$1, s.data!.$2),
+            );
+          },
+        ),
+      );
+
+  Widget _figures(BuildContext context, List<Bill> bills, List<LedgerEntry> entries) {
+    final wide = MediaQuery.sizeOf(context).width >= AppConstants.tabletBreakpoint;
+    final ledger = ClientLedger(entries, bills);
+    final now = DateTime.now();
+    final live = bills.where((b) => b.canSavePdf);
+    final billed = live.where((b) => b.date.year == now.year && b.date.month == now.month);
+    final unpaid = live.where((b) => b.isOwed).length;
+    final waiting = bills.where((b) => b.isPending).length;
+    String n(int count) => count == 1 ? '1 bill' : '$count bills';
+
+    final owed = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _OwedCard(
+          bills: ledger.billsOwed,
+          oldDues: ledger.oldDueLeft,
+          unpaid: '${n(unpaid)} not fully paid',
+          onTap: () => _open('/ledger'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        DesignRowCard(
+          children: [
+            _FigureRow(
+              label: 'Awaiting approval',
+              note: 'By a manager or admin',
+              value: waiting == 0 ? 'None' : n(waiting),
+              color: waiting == 0 ? DesignInk.subtitle : DesignLook.warnText,
+              onTap: () => _open('/bills'),
+            ),
+          ],
+        ),
+      ],
+    );
+    final money = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(DateFormat('MMMM yyyy').format(now), style: DesignType.elms(16, DesignInk.primary, FontWeight.w500)),
+        const SizedBox(height: AppSpacing.xs),
+        DesignRowCard(
+          children: [
+            _FigureRow(
+              label: 'Received',
+              note: 'Payments and advances',
+              value: 'Tk ${taka(receivedIn(now, entries, bills))}',
+              onTap: () => _open('/bills'),
+            ),
+            _FigureRow(
+              label: 'Billed',
+              note: billed.length == 1 ? '1 approved bill' : '${billed.length} approved bills',
+              value: 'Tk ${taka(billed.fold(0, (t, b) => t + b.net))}',
+              onTap: () => _open('/bills'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('Held for clients', style: DesignType.elms(16, DesignInk.primary, FontWeight.w500)),
+        const SizedBox(height: AppSpacing.xs),
+        DesignRowCard(
+          children: [
+            _FigureRow(
+              label: 'Advances',
+              note: 'Not used on a bill yet',
+              value: 'Tk ${taka(ledger.unusedAdvance)}',
+              onTap: () => _open('/ledger?show=advance'),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: wide ? AppSpacing.xl : AppSpacing.md, vertical: AppSpacing.lg),
+      children: [
+        if (wide)
+          Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Expanded(child: owed), const SizedBox(width: AppSpacing.lg), Expanded(child: money)],
+              ),
+            ),
+          )
+        else ...[
+          owed,
+          const SizedBox(height: AppSpacing.lg),
+          money,
+        ],
+      ],
+    );
+  }
+}
+
+/// All that clients owe, split into unpaid bills and old dues.
+class _OwedCard extends StatelessWidget {
+  const _OwedCard({required this.bills, required this.oldDues, required this.unpaid, required this.onTap});
+
+  /// Paisa.
+  final int bills;
+  final int oldDues;
+  final String unpaid;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: AppColors.surface0,
-      body: FutureBuilder<(List<Bill>, List<LedgerEntry>)>(
-        future: _data,
-        builder: (context, s) {
-          if (s.hasError) {
-            return Center(child: Text('Could not load the sales figures: ${ErrorFormatter.format(s.error!)}'));
-          }
-          if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          final (bills, entries) = s.data!;
-          final ledger = ClientLedger(entries, bills);
-          final now = DateTime.now();
-          bool thisMonth(DateTime d) => d.year == now.year && d.month == now.month;
-          final live = bills.where((b) => b.canSavePdf);
-          final cards = [
-            ('Owed', 'Tk ${taka(ledger.billsOwed + ledger.oldDueLeft)}',
-                '${live.where((b) => b.isOwed).length} bills not fully paid'
-                    '${ledger.oldDueLeft > 0 ? ', and Tk ${taka(ledger.oldDueLeft)} old dues' : ''}', Icons.account_balance_wallet_rounded, '/ledger'),
-            ('Received this month', 'Tk ${taka(receivedIn(now, entries, bills))}',
-                'Payments and advances in ${_month(now)}', Icons.payments_rounded, '/bills'),
-            ('Advances held', 'Tk ${taka(ledger.unusedAdvance)}', 'Received, not used on a bill yet',
-                Icons.savings_rounded, '/ledger?show=advance'),
-            ('Billed this month', 'Tk ${taka(live.where((b) => thisMonth(b.date)).fold(0, (t, b) => t + b.net))}',
-                '${live.where((b) => thisMonth(b.date)).length} approved bills', Icons.request_quote_rounded, '/bills'),
-            ('Awaiting approval', '${bills.where((b) => b.isPending).length}', 'Bills waiting for a manager or admin',
-                Icons.hourglass_top_rounded, '/bills'),
-          ];
-          return RefreshIndicator(
-            onRefresh: () async {
-              final f = _get();
-              setState(() => _data = f);
-              await f;
-            },
-            child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.md,
-                  children: [
-                    for (final (label, value, note, icon, path) in cards)
-                      SizedBox(
-                        width: 260,
-                        child: Material(
-                          color: AppColors.surface1,
-                          borderRadius: AppRadius.card,
-                          child: InkWell(
-                            borderRadius: AppRadius.card,
-                            onTap: () => unawaited(context.push(path).then((_) {
-                              if (mounted) setState(() => _data = _get(refresh: false));
-                            }),),
-                            child: Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                borderRadius: AppRadius.card,
-                                border: Border.all(color: AppColors.surface2),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(icon, color: AppColors.accent),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Text(label, style: theme.textTheme.labelLarge),
-                                  Text(value, style: theme.textTheme.headlineSmall),
-                                  Text(note, style: theme.textTheme.bodySmall),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+    final small = DesignType.elms(14, DesignInk.subtitle, FontWeight.w400);
+    final rest = DesignInk.subtitle;
+    Widget part(Color color, String label, String note, int amount) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(top: 6, right: AppSpacing.xs),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-          );
-        },
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(label, style: DesignType.elms(15, DesignInk.primary, FontWeight.w500)),
+                  Text(note, style: small),
+                ],
+              ),
+            ),
+            Text(
+              'Tk ${taka(amount)}',
+              style: DesignType.elms(15, DesignInk.primary, FontWeight.w500).copyWith(fontFeatures: tabularFigures),
+            ),
+          ],
+        );
+    return DesignCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Owed by clients', style: DesignType.elms(15, DesignInk.subtitle, FontWeight.w500)),
+              const SizedBox(height: AppSpacing.xs),
+              // Shrinks instead of wrapping when the figure is long.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Tk ${taka(bills + oldDues)}',
+                  style: DesignType.elms(36, DesignInk.primary, FontWeight.w600).copyWith(fontFeatures: tabularFigures),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (bills > 0 && oldDues > 0) ...[
+                ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LayoutBuilder(
+                      builder: (_, box) => Row(
+                        children: [
+                          Container(
+                            width: (box.maxWidth - 2) * bills / (bills + oldDues),
+                            height: 8,
+                            color: DesignLook.action,
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(child: Container(height: 8, color: rest)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              part(DesignLook.action, 'Unpaid bills', unpaid, bills),
+              if (oldDues > 0) ...[
+                const SizedBox(height: AppSpacing.sm),
+                part(rest, 'Old dues', 'Opening dues not paid yet', oldDues),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
+}
 
-  static String _month(DateTime d) => const [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December',
-      ][d.month - 1];
+class _FigureRow extends StatelessWidget {
+  const _FigureRow({required this.label, required this.note, required this.value, required this.onTap, this.color});
+  final String label;
+  final String note;
+  final String value;
+  final Color? color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(label, style: DesignType.elms(16, DesignInk.primary, FontWeight.w500)),
+                    Text(note, style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Text(
+                value,
+                style: DesignType.elms(17, color ?? DesignInk.primary, FontWeight.w600)
+                    .copyWith(fontFeatures: tabularFigures),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 /// Quotation and Inventory until they are built.

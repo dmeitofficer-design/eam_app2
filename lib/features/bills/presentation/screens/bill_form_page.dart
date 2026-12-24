@@ -19,6 +19,9 @@ import '../../data/models/company_settings.dart';
 import '../../data/repositories/bills_repository.dart';
 import '../../../../shared/widgets/amount_input.dart';
 import '../../../../shared/widgets/date_field.dart';
+import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart';
+import '../../../purchases/presentation/widgets/purchase_widgets.dart' show formatBillDate;
 import '../../../../shared/widgets/live_pdf_preview.dart';
 import 'bill_detail_screen.dart';
 
@@ -325,7 +328,9 @@ class _BillFormPageState extends State<BillFormPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final challans = _challans;
     final b = _draft();
@@ -348,13 +353,14 @@ class _BillFormPageState extends State<BillFormPage> {
     return Scaffold(
       backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        title: Text(_old == null ? 'New bill' : 'Edit ${_old.billNo}'),
+        backgroundColor: AppColors.surface0,
+        title: Text(_old == null ? 'New bill' : 'Edit ${_old.billNo}', style: theme.textTheme.titleMedium),
         actions: [
           if (!sidePreview)
             TextButton.icon(
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: (_) => BillPreviewPage(bill: b, settings: _settings))),
-              icon: const Icon(Icons.visibility_rounded, size: 18),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
               label: const Text('Preview'),
             ),
         ],
@@ -381,6 +387,7 @@ class _BillFormPageState extends State<BillFormPage> {
                                     DropdownButtonFormField<String>(
                                       initialValue: customers.containsKey(_customer) ? _customer : null,
                                       isExpanded: true,
+                                      style: theme.textTheme.bodyLarge,
                                       decoration: const InputDecoration(labelText: 'Customer'),
                                       hint: Text(
                                           customers.isEmpty ? 'No approved challans left to bill' : 'Pick a customer',),
@@ -399,7 +406,7 @@ class _BillFormPageState extends State<BillFormPage> {
                                         children: [
                                           for (final c in theirs)
                                             FilterChip(
-                                              label: Text('${c.challanNo} · ${challanDate(c.date)}'),
+                                              label: Text('${c.challanNo} · ${formatBillDate(c.date)}'),
                                               selected: _picked.contains(c.id),
                                               onSelected: (on) => _toggle(c, on),
                                             ),
@@ -451,13 +458,14 @@ class _BillFormPageState extends State<BillFormPage> {
                                     _field(_terms, 'Terms & reference', lines: 4, hint: 'Remembered for this customer'),
                                   ]),
                                   _Section('Money', [
-                                    Text('Payment by', style: theme.textTheme.labelLarge),
+                                    Text('Payment by', style: theme.textTheme.bodySmall),
                                     const SizedBox(height: AppSpacing.xs),
                                     SegmentedButton<String>(
+                                      showSelectedIcon: false,
                                       segments: const [
-                                        ButtonSegment(value: 'Bank', label: Text('Bank'), icon: Icon(Icons.account_balance_rounded)),
-                                        ButtonSegment(value: 'Cheque', label: Text('Cheque'), icon: Icon(Icons.edit_note_rounded)),
-                                        ButtonSegment(value: 'Cash', label: Text('Cash'), icon: Icon(Icons.payments_rounded)),
+                                        ButtonSegment(value: 'Bank', label: Text('Bank')),
+                                        ButtonSegment(value: 'Cheque', label: Text('Cheque')),
+                                        ButtonSegment(value: 'Cash', label: Text('Cash')),
                                       ],
                                       selected: {_payMethod},
                                       onSelectionChanged: (v) => setState(() => _payMethod = v.first),
@@ -482,23 +490,26 @@ class _BillFormPageState extends State<BillFormPage> {
                                       if (b.ait > 0) ('Less AIT/AT', b.ait, false),
                                       ('Net payable', b.net, true),
                                     ])
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                              child: Text(label, style: strong ? theme.textTheme.titleMedium : null),),
-                                          Text('Tk ${taka(v)}', style: strong ? theme.textTheme.titleMedium : null),
-                                        ],
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 4),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(label, style: strong ? theme.textTheme.titleSmall : null),
+                                            ),
+                                            Text(
+                                              'Tk ${taka(v)}',
+                                              style: (strong ? theme.textTheme.titleMedium : theme.textTheme.bodyMedium)
+                                                  ?.copyWith(fontFeatures: tabularFigures),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     Text(takaInWords(b.net), style: theme.textTheme.bodySmall),
                                   ]),
-                                  ElevatedButton.icon(
+                                  ElevatedButton(
                                     onPressed: _saving ? null : _save,
-                                    icon: const Icon(Icons.check_rounded),
-                                    label: Text(_saving ? 'Saving…' : _old == null ? 'Create bill' : 'Update bill'),
-                                    style: ElevatedButton.styleFrom(
-                                      minimumSize: const Size(0, 52),
-                                      shape: const StadiumBorder(),
-                                    ),
+                                    child: Text(_saving ? 'Saving…' : _old == null ? 'Create bill' : 'Update bill'),
                                   ),
                                   const SizedBox(height: AppSpacing.xl),
                                 ],
@@ -552,22 +563,9 @@ class _Section extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.md),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: AppRadius.card,
-          border: Border.all(color: AppColors.surface2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            ...children,
-          ],
-        ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: DesignFormSection(title: title, children: children),
       );
 }
 
@@ -598,7 +596,7 @@ class _LineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = line;
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary);
+    final muted = theme.textTheme.bodySmall;
     final nothingLeft = l.left != null && l.left! <= 0;
     final made = [
       if ((l.brand ?? '').isNotEmpty) 'Manufacturer: ${l.brand}',
@@ -620,7 +618,7 @@ class _LineRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.surface2),
+        border: Border.all(color: DesignLook.hairline),
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(
@@ -644,7 +642,7 @@ class _LineRow extends StatelessWidget {
                     l.challan == null ? 'Extra line' : '${l.challan!.challanNo}',
                     if (l.src != null) 'delivered ${count(l.src!.qty)} ${l.src!.unit}',
                     if (l.left != null) nothingLeft ? 'all billed' : '${count(l.left!)} left',
-                  ].join('  ·  '),
+                  ].join(' · '),
                   style: muted,
                 ),
               ),
@@ -665,9 +663,9 @@ class _LineRow extends StatelessWidget {
           ),
           if (l.include) ...[
             f(l.desc, 'Description'),
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.sm),
             f(l.details, 'More lines (printed under it)', helper: made.isEmpty ? null : made),
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 Expanded(flex: 2, child: f(l.qty, 'Qty', number: true)),
@@ -688,8 +686,10 @@ class _LineRow extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpacing.xs),
             // Own line: beside the fields it squeezed them to nothing on phones.
-            Text('Tk ${taka(l.item.amount)}', textAlign: TextAlign.right, style: theme.textTheme.titleSmall),
+            Text('Tk ${taka(l.item.amount)}', textAlign: TextAlign.right,
+                style: theme.textTheme.titleSmall?.copyWith(fontFeatures: tabularFigures),),
           ],
         ],
       ),

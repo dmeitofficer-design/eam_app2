@@ -20,7 +20,10 @@ import '../../../approvals/presentation/approval_widgets.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/data/models/user_profile.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart';
+import '../../../purchases/presentation/widgets/purchase_widgets.dart' show formatBillDate;
 import '../../../ledger/data/client_ledger.dart';
 import '../../../ledger/data/ledger_repository.dart';
 import '../../../ledger/data/ledger_voucher.dart';
@@ -196,7 +199,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       );
 
   Future<void> _reversePayment(BillPayment p) async {
-    final what = 'Tk ${taka(p.amount)} by ${p.method} on ${billDate(p.paidOn)}.'
+    final what = 'Tk ${taka(p.amount)} by ${p.method} on ${formatBillDate(p.paidOn)}.'
         '${p.advanceId == null ? '' : ' The money goes back to the client\'s advance.'}';
     if (await askToReverse(context, what, paymentId: p.id) && mounted) await _load();
   }
@@ -237,12 +240,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final auth = context.watch<AuthBloc>().state;
     final me = auth is AuthAuthenticated ? auth.profile : null;
     final b = _b;
     final approver = me?.canApproveChallans ?? false;
-    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary);
+    final muted = Theme.of(context).textTheme.bodySmall;
 
     return Scaffold(
       backgroundColor: AppColors.surface0,
@@ -287,11 +292,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (b.isVoid)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Text('Void: ${b.voidReason ?? ''}', style: muted),
-                      ),
+                    if (b.isVoid) DocNote(status: 'Void', color: DesignInk.subtitle, text: b.voidReason ?? ''),
                     if (b.isPending || b.isRejected)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -306,8 +307,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         ),
                       ),
                     for (final v in _waiting) VoucherCard(key: ValueKey(v.id), voucher: v, onChanged: _load),
-                    if (b.canSavePdf || b.payments.isNotEmpty)
-                      _Payments(
+                    _Payments(
                         bill: b,
                         canRecord: (me?.canRecordPayments ?? false) && b.isOwed && !_busy,
                         canReverse: me?.canRecordPayments ?? false,
@@ -317,25 +317,20 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         onReverse: _reversePayment,
                         onReceipt: _busy ? null : (p) => _printReceipt(b, p),
                       ),
-                    Container(
+                    DesignCard(
                       padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface1,
-                        borderRadius: AppRadius.card,
-                        border: Border.all(color: AppColors.surface2),
-                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           DocHeader(
-                            title: '${b.billNo}  ·  Tk ${taka(b.net)}',
-                            subtitle: '${billDate(b.date)}  ·  ${b.clientName}',
+                            title: b.billNo ?? '',
+                            subtitle: '${b.clientName} · ${formatBillDate(b.date)}',
                             actions: actions,
-                            status: BillStatusChip(bill: b),
+                            status: DocStatus(billStatus(b)),
                           ),
-                          const Divider(height: AppSpacing.lg),
+                          Divider(height: AppSpacing.lg, color: DesignLook.hairline),
                           A4Box(child: BillPdfView(bill: b)),
-                          const Divider(height: AppSpacing.lg),
+                          Divider(height: AppSpacing.lg, color: DesignLook.hairline),
                           Text(
                             [
                               if (b.createdByName != null) 'Made by ${b.createdByName}',
@@ -343,7 +338,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                 'last changed by ${b.updatedByName}, '
                                     '${DateFormat('d MMM yyyy, h:mm a').format(b.updatedAt!.toLocal())}',
                               if (b.reviewedByName != null && !b.isPending) 'reviewed by ${b.reviewedByName}',
-                            ].join('  ·  '),
+                            ].join(' · '),
                             style: muted,
                           ),
                         ],
@@ -407,7 +402,7 @@ class BillPreviewPage extends StatelessWidget {
       );
 }
 
-/// Paid / owed, the payments, and Record payment.
+/// Bill amount, paid and owed, the payments, and Record payment.
 class _Payments extends StatelessWidget {
   const _Payments({
     required this.bill,
@@ -432,128 +427,111 @@ class _Payments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     final b = bill;
-    final muted = theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary);
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    // Not approved yet, or void: there is an amount, but nothing is owed.
+    final live = b.canSavePdf || b.payments.isNotEmpty;
+    Widget figure(String label, int amount, {bool main = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
             children: [
-              Expanded(child: Text('Payments', style: theme.textTheme.titleMedium)),
-              PayStatusChip(bill: b),
+              Expanded(child: Text(label, style: main ? text.titleSmall : text.bodyMedium)),
+              Text(
+                'Tk ${taka(amount)}',
+                style: (main ? text.titleMedium : text.bodyMedium)?.copyWith(fontFeatures: tabularFigures),
+              ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.lg,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Text('Bill  Tk ${taka(b.net)}'),
-              Text('Paid  Tk ${taka(b.paid)}'),
-              Text('Owed  Tk ${taka(b.outstanding)}', style: theme.textTheme.titleSmall),
-            ],
-          ),
-          // Transparent Material: list tile ripples show on the card colour.
-          Material(
-            type: MaterialType.transparency,
-            child: Column(
-              children: [
-                for (final p in b.payments)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title:
-                        Text('Tk ${taka(p.amount)}  ·  ${p.method}${p.reference == null ? '' : '  ·  ${p.reference}'}'),
-                    subtitle: Text(
-                      [
-                        billDate(p.paidOn),
-                        if (p.bankAccount != null) p.bankAccount!.label,
-                        if (p.createdByName != null) 'by ${p.createdByName}',
-                        if (p.approvedByName != null) 'approved by ${p.approvedByName}',
-                        if (p.note != null) p.note!,
-                      ].join('  ·  '),
-                      style: muted,
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // An advance got its receipt when the money came in.
-                        if (p.advanceId == null)
-                          IconButton(
-                            tooltip: 'Print money receipt',
-                            icon: const Icon(Icons.receipt_long_rounded),
-                            onPressed: onReceipt == null ? null : () => onReceipt!(p),
-                          ),
-                        if (canReverse)
-                          IconButton(
-                            tooltip: 'Reverse payment',
-                            icon: const Icon(Icons.undo_rounded),
-                            onPressed: () => onReverse(p),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (canRecord) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: DesignCard(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, b.payments.isEmpty ? 0 : AppSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: onRecord,
-                    icon: const Icon(Icons.payments_rounded),
-                    label: const Text('Record payment'),
-                  ),
-                  if (advance > 0)
-                    OutlinedButton.icon(
-                      onPressed: onUseAdvance,
-                      icon: const Icon(Icons.savings_rounded),
-                      label: Text('Use advance (Tk ${taka(advance)} available)'),
-                    ),
+                  figure('Bill amount', b.net, main: !live),
+                  if (live) ...[
+                    figure('Paid', b.paid),
+                    figure('Owed', b.outstanding, main: true),
+                  ],
                 ],
               ),
             ),
+            for (final p in b.payments) ...[
+              Divider(height: 1, indent: 16, endIndent: 16, color: DesignLook.hairline),
+              _paymentRow(p, text),
+            ],
+            if (canRecord) ...[
+              Divider(height: 1, indent: 16, endIndent: 16, color: DesignLook.hairline),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xxs),
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    ElevatedButton(onPressed: onRecord, child: const Text('Record payment')),
+                    if (advance > 0)
+                      OutlinedButton(
+                        onPressed: onUseAdvance,
+                        child: Text('Use advance (Tk ${taka(advance)} available)'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
-}
 
-class PayStatusChip extends StatelessWidget {
-  const PayStatusChip({super.key, required this.bill});
-  final Bill bill;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = bill.payStatus;
-    final color = switch (s) {
-      PayStatus.paid => AppColors.success,
-      PayStatus.partly => AppColors.warning,
-      PayStatus.unpaid => AppColors.error,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(s.label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
-    );
-  }
+  Widget _paymentRow(BillPayment p, TextTheme text) => Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.xxs, AppSpacing.sm),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text('Tk ${taka(p.amount)}', style: text.titleSmall?.copyWith(fontFeatures: tabularFigures)),
+                  Text(
+                    [formatBillDate(p.paidOn), p.method, if (p.reference != null) p.reference!].join(' · '),
+                    style: text.bodySmall?.copyWith(color: DesignInk.primary),
+                  ),
+                  if (p.bankAccount != null) Text(p.bankAccount!.label, style: text.bodySmall),
+                  if (p.createdByName != null || p.approvedByName != null)
+                    Text(
+                      [
+                        if (p.createdByName != null) 'Recorded by ${p.createdByName}',
+                        if (p.approvedByName != null) 'approved by ${p.approvedByName}',
+                      ].join(', '),
+                      style: text.bodySmall,
+                    ),
+                  if (p.note != null) Text(p.note!, style: text.bodySmall),
+                ],
+              ),
+            ),
+            // An advance got its receipt when the money came in.
+            if (p.advanceId == null)
+              IconButton(
+                tooltip: 'Print money receipt',
+                icon: Icon(Icons.receipt_long_outlined, color: DesignInk.subtitle),
+                onPressed: onReceipt == null ? null : () => onReceipt!(p),
+              ),
+            if (canReverse)
+              IconButton(
+                tooltip: 'Reverse payment',
+                icon: Icon(Icons.undo_rounded, color: DesignInk.subtitle),
+                onPressed: () => onReverse(p),
+              ),
+          ],
+        ),
+      );
 }
