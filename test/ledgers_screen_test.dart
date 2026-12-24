@@ -1,15 +1,40 @@
+import 'package:eam_platform/features/auth/data/models/user_profile.dart';
+import 'package:eam_platform/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:eam_platform/features/ledger/data/client_balance.dart';
 import 'package:eam_platform/features/ledger/data/ledger_repository.dart';
+import 'package:eam_platform/features/ledger/data/ledger_voucher.dart';
 import 'package:eam_platform/features/ledger/presentation/ledgers_screen.dart';
+import 'package:eam_platform/features/ledger/presentation/voucher_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+class _Auth extends Cubit<AuthState> implements AuthBloc {
+  _Auth() : super(AuthAuthenticated(UserProfile(id: 'me', fullName: 'Me', role: AppRole.accountant, createdAt: DateTime(2026))));
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+LedgerVoucher _waits(String id, String role) => LedgerVoucher(
+      id: id,
+      kind: VoucherKind.advance,
+      clientName: 'Client $id',
+      date: DateTime(2026, 12, 24),
+      amount: 100,
+      createdBy: 'x',
+      createdRole: role,
+      createdAt: DateTime(2026, 12, 24),
+    );
+
 class _Ledger extends Fake implements LedgerRepository {
   _Ledger({this.fail = false});
   bool fail;
   int loads = 0;
+  List<LedgerVoucher> vouchers = const [];
+
+  @override
+  Future<List<LedgerVoucher>> waiting({String? billId}) async => vouchers;
 
   @override
   Future<List<ClientBalance>> balances() async {
@@ -40,22 +65,26 @@ class _Ledger extends Fake implements LedgerRepository {
   }
 }
 
-Future<_Ledger> _open(WidgetTester tester, Size size, {BalanceFilter filter = BalanceFilter.due, bool fail = false}) async {
+Future<_Ledger> _open(WidgetTester tester, Size size, {BalanceFilter filter = BalanceFilter.due, bool fail = false, List<LedgerVoucher> vouchers = const []}) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final ledger = _Ledger(fail: fail);
+  final ledger = _Ledger(fail: fail)..vouchers = vouchers;
   final router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (_, __) => LedgersScreen(filter: filter)),
+      GoRoute(path: '/ledger/waiting', builder: (_, __) => const WaitingScreen()),
       GoRoute(path: '/bills', builder: (_, __) => const Scaffold(body: Text('bills page'))),
       GoRoute(path: '/clients/:id/ledger', builder: (_, s) => Scaffold(body: Text('ledger of ${s.pathParameters['id']}'))),
     ],
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    RepositoryProvider<LedgerRepository>.value(value: ledger, child: MaterialApp.router(routerConfig: router)),
+    RepositoryProvider<LedgerRepository>.value(
+      value: ledger,
+      child: BlocProvider<AuthBloc>(create: (_) => _Auth(), child: MaterialApp.router(routerConfig: router)),
+    ),
   );
   await tester.pumpAndSettle();
   return ledger;
@@ -109,6 +138,16 @@ void main() {
     await tester.tap(find.text('Removed Client'));
     await tester.pumpAndSettle();
     expect(find.text('bills page'), findsOneWidget);
+  });
+
+  testWidgets('waiting transactions are one tap away, mine to approve first', (tester) async {
+    await _open(tester, const Size(1200, 900), vouchers: [_waits('1', 'accountant'), _waits('2', 'manager')]);
+    await tester.tap(find.text('2 transactions wait for approval, 1 for you'));
+    await tester.pumpAndSettle();
+    expect(find.text('For you to approve (1)'), findsOneWidget);
+    expect(find.text('Waiting for someone else (1)'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Client 2')).dy, lessThan(tester.getTopLeft(find.text('Client 1')).dy));
+    expect(find.text('Approve'), findsOneWidget);
   });
 
   testWidgets('a failed load can be tried again', (tester) async {

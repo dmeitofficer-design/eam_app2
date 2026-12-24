@@ -17,6 +17,7 @@ import '../../../challans/data/repositories/challans_repository.dart';
 import '../../data/models/bill.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/repositories/bills_repository.dart';
+import '../../../../shared/widgets/amount_input.dart';
 import '../../../../shared/widgets/date_field.dart';
 import '../../../../shared/widgets/live_pdf_preview.dart';
 import 'bill_detail_screen.dart';
@@ -493,7 +494,7 @@ class _BillFormPageState extends State<BillFormPage> {
                                   ElevatedButton.icon(
                                     onPressed: _saving ? null : _save,
                                     icon: const Icon(Icons.check_rounded),
-                                    label: Text(_saving ? 'Saving…' : 'Save bill'),
+                                    label: Text(_saving ? 'Saving…' : _old == null ? 'Create bill' : 'Update bill'),
                                     style: ElevatedButton.styleFrom(
                                       minimumSize: const Size(0, 52),
                                       shape: const StadiumBorder(),
@@ -538,7 +539,8 @@ class _BillFormPageState extends State<BillFormPage> {
           minLines: lines,
           maxLines: lines == 1 ? 1 : lines + 4,
           onChanged: (_) => setState(() {}),
-          keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
+          keyboardType: number ? amountKeyboard : null,
+          inputFormatters: [if (number) const AmountInput()],
           decoration: InputDecoration(labelText: label, hintText: hint),
         ),
       );
@@ -607,7 +609,10 @@ class _LineRow extends StatelessWidget {
           controller: c,
           enabled: l.include,
           onChanged: (_) => onChanged(),
-          keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
+          keyboardType: number ? amountKeyboard : null,
+          inputFormatters: [
+            if (number) label == 'Qty' ? FilteringTextInputFormatter.digitsOnly : const AmountInput(),
+          ],
           decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, isDense: true),
         );
 

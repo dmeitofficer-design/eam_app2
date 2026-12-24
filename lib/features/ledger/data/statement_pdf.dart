@@ -63,7 +63,7 @@ Future<Uint8List> buildStatementPdf(
     }
   }
 
-  fill(grid.headers.add(1)[0], ['Date', 'Details', 'Billed / due', 'Received', 'Balance'], bold);
+  fill(grid.headers.add(1)[0], ['Date', 'Details', 'Debit', 'Credit', 'Balance'], bold);
   final rows = ledger.rows;
   String cell(int v) => v == 0 ? '' : taka(v);
   for (final r in rows) {

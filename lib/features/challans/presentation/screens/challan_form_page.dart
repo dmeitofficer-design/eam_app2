@@ -657,7 +657,7 @@ class _FormState extends State<_Form> {
                         icon: _saving
                             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : const Icon(Icons.check_rounded, size: 18),
-                        label: const Text('Save challan'),
+                        label: Text(_e == null ? 'Create challan' : 'Update challan'),
                         style: ElevatedButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
                       ),
                       const SizedBox(height: AppSpacing.xl),

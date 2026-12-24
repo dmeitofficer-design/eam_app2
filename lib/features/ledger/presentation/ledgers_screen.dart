@@ -15,9 +15,11 @@ import '../../../core/theme/design_type.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
 import '../../../shared/widgets/design_kit.dart';
+import '../../auth/presentation/bloc/auth_bloc.dart';
 import '../../bills/data/models/bill.dart';
 import '../data/client_balance.dart';
 import '../data/ledger_repository.dart';
+import '../data/ledger_voucher.dart';
 
 class LedgersScreen extends StatefulWidget {
   const LedgersScreen({super.key, this.filter = BalanceFilter.due});
@@ -31,6 +33,7 @@ class LedgersScreen extends StatefulWidget {
 
 class _LedgersScreenState extends State<LedgersScreen> {
   List<ClientBalance>? _all;
+  List<LedgerVoucher> _waiting = const [];
   String? _error;
   final _search = TextEditingController();
   late BalanceFilter _filter = widget.filter;
@@ -50,10 +53,12 @@ class _LedgersScreenState extends State<LedgersScreen> {
 
   Future<void> _load() async {
     try {
-      final list = await context.read<LedgerRepository>().balances();
+      final repo = context.read<LedgerRepository>();
+      final data = await Future.wait<Object>([repo.balances(), repo.waiting()]);
       if (mounted) {
         setState(() {
-          _all = list;
+          _all = data[0] as List<ClientBalance>;
+          _waiting = data[1] as List<LedgerVoucher>;
           _error = null;
         });
       }
@@ -94,6 +99,7 @@ class _LedgersScreenState extends State<LedgersScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_waiting.isNotEmpty) _waitingBar(theme),
                   _summary(shown),
                   const SizedBox(height: AppSpacing.md),
                   TextField(
@@ -129,6 +135,44 @@ class _LedgersScreenState extends State<LedgersScreen> {
             Divider(height: 1, color: DesignLook.hairline),
             Expanded(child: _list(theme, shown, wide, hPad)),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// How many transactions wait, and the way to them.
+  Widget _waitingBar(ThemeData theme) {
+    final auth = context.watch<AuthBloc>().state;
+    final forMe = auth is AuthAuthenticated ? _waiting.where((v) => v.canReview(auth.profile)).length : 0;
+    final n = _waiting.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Material(
+        color: DesignLook.warnText.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () async {
+            await context.push('/ledger/waiting');
+            if (mounted) unawaited(_load());
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            child: Row(
+              children: [
+                Icon(Icons.hourglass_top_rounded, size: 20, color: DesignLook.warnText),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '$n ${n == 1 ? 'transaction waits' : 'transactions wait'} for approval'
+                    '${forMe == 0 ? '' : ', $forMe for you'}',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: DesignInk.subtitle),
+              ],
+            ),
+          ),
         ),
       ),
     );

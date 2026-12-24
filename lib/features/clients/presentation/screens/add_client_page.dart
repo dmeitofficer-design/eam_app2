@@ -925,7 +925,7 @@ class _AddClientViewState extends State<_AddClientView> {
                                 ),
                               )
                             : Text(
-                                _isEdit ? 'Save Changes' : 'Create Client',
+                                _isEdit ? 'Update Client' : 'Create Client',
                                 style: const TextStyle(fontSize: 16),
                               ),
                       ),

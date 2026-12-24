@@ -507,7 +507,7 @@ class _MachineFormSheetState extends State<MachineFormSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(isEdit ? 'Save Changes' : 'Add Machine'),
+                    : Text(isEdit ? 'Update Machine' : 'Add Machine'),
               ),
               const SizedBox(height: AppSpacing.md),
             ],

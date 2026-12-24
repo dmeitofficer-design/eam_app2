@@ -190,8 +190,8 @@ void main() {
 
     testWidgets('manual: Save needs vendor, bill no and date', (tester) async {
       final repo = await pump(tester, const AddBillPage());
-      await tester.ensureVisible(find.text('Save bill'));
-      await tester.tap(find.text('Save bill'));
+      await tester.ensureVisible(find.text('Record purchase'));
+      await tester.tap(find.text('Record purchase'));
       await tester.pump();
       expect(find.text('Enter the vendor'), findsOneWidget);
       expect(repo.saved, isNull);

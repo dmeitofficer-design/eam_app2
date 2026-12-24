@@ -149,7 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 14),
                       DesignButton(
-                        label: 'Save name',
+                        label: 'Update name',
                         icon: Icons.check_rounded,
                         busy: _saving,
                         height: 48,

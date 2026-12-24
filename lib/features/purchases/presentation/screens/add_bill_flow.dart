@@ -202,7 +202,7 @@ class _ModeSheet extends StatelessWidget {
 
     return _SheetFrame(
       title: 'Add bill',
-      subtitle: 'Nothing is saved until you check the form and press Save',
+      subtitle: 'Nothing is saved until you check the form and record it',
       children: [
         option(_Mode.manual, Icons.edit_outlined, 'Manual', 'Type the bill in yourself'),
         line,

@@ -15,6 +15,9 @@
 #define AppName "Client Manager"
 #define AppExe "eam_platform.exe"
 #define Publisher "Digital Machinery Equipment"
+; Windows remembers icons by file name, so an update kept showing the old one.
+; Give this a new name whenever app_icon.ico changes.
+#define IconFile "client_manager_m.ico"
 #define Source "..\..\build\windows\x64\runner\Release"
 
 [Setup]
@@ -43,6 +46,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=force
+; Makes Explorer redraw its icons after the install.
+ChangesAssociations=yes
 RestartApplications=no
 MinVersion=10.0
 
@@ -55,15 +60,16 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; The whole release folder: the exe, flutter_windows.dll, plugin DLLs and data\.
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\runner\resources\app_icon.ico"; DestDir: "{app}"; DestName: "{#IconFile}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Files an older version had that the new one no longer ships.
 Type: filesandordirs; Name: "{app}\data"
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#IconFile}"
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#IconFile}"; Tasks: desktopicon
 
 [Registry]
 ; Start with Windows, hidden in the tray, so notifications arrive while the

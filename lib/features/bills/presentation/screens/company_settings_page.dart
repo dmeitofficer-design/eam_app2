@@ -13,11 +13,33 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/amount_input.dart';
 import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/models/bill.dart';
 import '../../data/repositories/bills_repository.dart';
 import 'bill_detail_screen.dart';
+
+/// One of the other bank accounts, as typed.
+class _Account {
+  _Account([BankAccount a = const BankAccount(accountName: '', accountNo: '', bankName: '')])
+      : name = TextEditingController(text: a.accountName),
+        no = TextEditingController(text: a.accountNo),
+        bank = TextEditingController(text: a.bankName),
+        branch = TextEditingController(text: a.branch),
+        routing = TextEditingController(text: a.routing);
+  final TextEditingController name, no, bank, branch, routing;
+
+  List<TextEditingController> get all => [name, no, bank, branch, routing];
+
+  BankAccount get typed => BankAccount(
+        accountName: name.text,
+        accountNo: no.text,
+        bankName: bank.text,
+        branch: branch.text,
+        routing: routing.text,
+      );
+}
 
 class CompanySettingsPage extends StatefulWidget {
   const CompanySettingsPage({super.key});
@@ -43,6 +65,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
     ])
       k: TextEditingController(),
   };
+  final _others = <_Account>[];
   bool _vatLocked = false;
   String? _lhPath;
   Uint8List? _lhImage;
@@ -63,7 +86,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
 
   @override
   void dispose() {
-    for (final c in [..._f.values, _lhTop, _lhBottom]) {
+    for (final c in [..._f.values, _lhTop, _lhBottom, for (final a in _others) ...a.all]) {
       c.dispose();
     }
     super.dispose();
@@ -82,6 +105,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
       setState(() {
         _loaded = s;
         _vatLocked = s.vatLocked;
+        _others.addAll(s.otherAccounts.map(_Account.new));
         _lhPath = s.letterheadPath;
         _lhImage = image;
         _lhOnBills = s.letterheadOnBills;
@@ -122,6 +146,10 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
       problem = 'Header and footer room must be 0 to 150 mm';
     } else if (_f.entries.any((e) => e.value.text.trim().isEmpty)) {
       problem = 'Fill in every field: they all print on the bill';
+    } else if (_others.any((a) => [a.name, a.no, a.bank].any((c) => c.text.trim().isEmpty))) {
+      problem = 'Every bank account needs its name, number and bank';
+    } else if ({_f['accNo']!.text.trim(), for (final a in _others) a.no.text.trim()}.length <= _others.length) {
+      problem = 'Two bank accounts have the same number';
     } else if ((_lhOnBills || _lhOnChallans) && _lhPath == null) {
       problem = 'Upload a letterhead before turning it on';
     }
@@ -136,6 +164,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
       bankName: _f['bank']!.text,
       bankBranch: _f['branch']!.text,
       bankRouting: _f['routing']!.text,
+      otherAccounts: [for (final a in _others) a.typed],
       signatoryName: _f['sigName']!.text,
       signatoryTitle: _f['sigTitle']!.text,
       signatoryPhone: _f['sigPhone']!.text,
@@ -158,7 +187,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
       await context.read<BillsRepository>().saveSettings(s);
       if (!mounted) return;
       unawaited(HapticFeedback.lightImpact());
-      AppFeedback.success(context, 'Saved. New and edited bills, and all challans, use these details.');
+      AppFeedback.success(context, 'Settings updated. New and edited bills, and all challans, use these details.');
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) AppFeedback.error(context, ErrorFormatter.format(e));
@@ -221,9 +250,70 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
     );
   }
 
+  /// Swaps [a] with the account printed on bills.
+  void _printOnBills(_Account a) => setState(() {
+        for (final (k, c) in [
+          ('accName', a.name),
+          ('accNo', a.no),
+          ('bank', a.bank),
+          ('branch', a.branch),
+          ('routing', a.routing),
+        ]) {
+          final main = _f[k]!.text;
+          _f[k]!.text = c.text;
+          c.text = main;
+        }
+      });
+
+  List<Widget> _accountFields(TextTheme text) => [
+        Text(
+          'Pick from these when money moves by bank transfer. Bills print only the account above.',
+          style: text.bodySmall,
+        ),
+        for (final a in _others)
+          Column(
+            key: ObjectKey(a),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (label, c) in [
+                ('Account name', a.name),
+                ('Account no.', a.no),
+                ('Bank name', a.bank),
+                ('Branch (needed only on bills)', a.branch),
+                ('Routing no. / Swift code (needed only on bills)', a.routing),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: TextField(controller: c, decoration: InputDecoration(labelText: label)),
+                ),
+              Wrap(
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton(onPressed: () => _printOnBills(a), child: const Text('Print this one on bills')),
+                  TextButton(
+                    onPressed: () => setState(() => _others.remove(a)),
+                    style: TextButton.styleFrom(foregroundColor: DesignLook.dangerText),
+                    child: const Text('Remove account'),
+                  ),
+                ],
+              ),
+              Divider(color: DesignLook.hairline),
+            ],
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _others.add(_Account())),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Add bank account'),
+          ),
+        ),
+      ];
+
   Widget _mm(TextEditingController c, String label) => TextField(
         controller: c,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: amountKeyboard,
+        inputFormatters: const [AmountInput()],
         decoration: InputDecoration(labelText: label, suffixText: 'mm'),
       );
 
@@ -237,10 +327,10 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
 
   Widget _field(String k, String label, {bool number = false, bool wrap = false, String? helper}) => TextField(
         controller: _f[k],
-        keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        keyboardType: number ? amountKeyboard : TextInputType.text,
         maxLines: wrap ? null : 1,
         // Long text wraps on screen but stays one line of the bill.
-        inputFormatters: [if (wrap) FilteringTextInputFormatter.singleLineFormatter],
+        inputFormatters: [if (wrap) FilteringTextInputFormatter.singleLineFormatter, if (number) const AmountInput()],
         decoration: InputDecoration(labelText: label, helperText: helper),
       );
 
@@ -306,13 +396,14 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
         _section('Company', [
           _field('company', 'Company name', helper: 'Printed as "For …" above the signature'),
         ]),
-        _section('Bank details for payment', [
+        _section('Bank account on bills', [
           _field('accName', 'Account name'),
           _field('accNo', 'Account no.'),
           _field('bank', 'Bank name'),
           _field('branch', 'Branch', wrap: true),
           _field('routing', 'Routing no. / Swift code'),
         ]),
+        _section('Other bank accounts', _accountFields(text)),
         _section('Authorised signatory', [
           _field('sigName', 'Name'),
           _field('sigTitle', 'Title'),
@@ -407,7 +498,7 @@ class _CompanySettingsPageState extends State<CompanySettingsPage> {
         ElevatedButton.icon(
           onPressed: _saving ? null : _save,
           icon: const Icon(Icons.check_rounded, size: 20),
-          label: Text(_saving ? 'Saving…' : 'Save settings'),
+          label: Text(_saving ? 'Updating…' : 'Update settings'),
         ),
         const SizedBox(height: AppSpacing.lg),
       ];

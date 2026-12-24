@@ -20,11 +20,12 @@ import '../../../approvals/presentation/approval_widgets.dart';
 import '../../../approvals/presentation/delete_or_request.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/data/models/user_profile.dart';
-import '../../../../shared/widgets/date_field.dart';
 import '../../../../shared/widgets/design_kit.dart';
 import '../../../ledger/data/client_ledger.dart';
 import '../../../ledger/data/ledger_repository.dart';
-import '../../../ledger/presentation/ledger_sheets.dart';
+import '../../../ledger/data/ledger_voucher.dart';
+import '../../../ledger/presentation/transaction_pages.dart';
+import '../../../ledger/presentation/voucher_card.dart';
 import '../../data/models/bill.dart';
 import '../../data/models/company_settings.dart';
 import '../../data/receipt_pdf.dart';
@@ -49,6 +50,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   /// The client's ledger, for advances to use on this bill.
   ClientLedger? _ledger;
 
+  /// Payments and reversals of this bill waiting for approval.
+  List<LedgerVoucher> _waiting = const [];
+
   BillsRepository get _repo => context.read<BillsRepository>();
 
   @override
@@ -66,6 +70,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           _error = null;
         });
         unawaited(_loadLedger(b));
+        unawaited(_loadWaiting());
       }
     } catch (e) {
       if (mounted) setState(() => _error = ErrorFormatter.format(e));
@@ -82,22 +87,30 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (mounted) setState(() => _ledger = ledger);
   }
 
-  Future<void> _useAdvance(Bill b, ClientLedger ledger) async {
-    final use = await showUseAdvanceSheet(
-      context,
-      ledger: ledger,
-      advances: ledger.usableAdvances(b),
-      on: b.billNo!,
-      owed: b.outstanding,
-    );
-    if (use == null || !mounted) return;
-    await _run(
-      () => context.read<LedgerRepository>().useAdvance(use.id, billId: b.id, amount: use.amount),
-      use.amount == b.outstanding
-          ? '${b.billNo} is paid in full.'
-          : 'Tk ${taka(use.amount)} of the advance used on ${b.billNo}.',
-    );
+  /// Without it the bill just shows nothing waiting.
+  Future<void> _loadWaiting() async {
+    final waiting = await context
+        .read<LedgerRepository>()
+        .waiting(billId: widget.billId)
+        .catchError((Object _) => const <LedgerVoucher>[]);
+    if (mounted) setState(() => _waiting = waiting);
   }
+
+  Future<void> _openTransaction(Widget page) async {
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => page));
+    if ((sent ?? false) && mounted) await _load();
+  }
+
+  Future<void> _useAdvance(Bill b, ClientLedger ledger) => _openTransaction(
+        UseAdvancePage(
+          clientName: b.clientName,
+          ledger: ledger,
+          advances: ledger.usableAdvances(b),
+          on: b.billNo!,
+          owed: b.outstanding,
+          onSubmit: (id, amount) => context.read<LedgerRepository>().useAdvance(id, billId: b.id, amount: amount),
+        ),
+      );
 
   Future<void> _run(Future<void> Function() action, String done, {bool leave = false}) async {
     setState(() => _busy = true);
@@ -162,36 +175,30 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     }
   }
 
-  Future<void> _recordPayment(Bill b) async {
-    final p = await showModalBottomSheet<BillPayment>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _PaymentSheet(bill: b),
-    );
-    if (p == null || !mounted) return;
-    await _run(
-      () => _repo.addPayment(b.id!, p),
-      p.amount == b.outstanding ? '${b.billNo} is paid in full.' : 'Payment of Tk ${taka(p.amount)} recorded.',
-    );
-  }
+  Future<void> _recordPayment(Bill b) => _openTransaction(
+        TransactionPage(
+          kind: LedgerKind.duePayment,
+          bill: b,
+          clientName: b.clientName,
+          max: b.outstanding,
+          onSubmit: (e) => _repo.addPayment(
+            b.id!,
+            BillPayment(
+              paidOn: e.date,
+              amount: e.amount,
+              method: e.method!,
+              reference: e.reference,
+              note: e.note,
+              bankAccount: e.bankAccount,
+            ),
+          ),
+        ),
+      );
 
-  Future<void> _removePayment(Bill b, BillPayment p) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove this payment?'),
-        content: Text('Tk ${taka(p.amount)} by ${p.method} on ${billDate(p.paidOn)}. '
-            '${p.advanceId == null ? '' : 'The money goes back to the client\'s advance. '}'
-            'Managers and admins are told.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await _run(() => _repo.deletePayment(p.id!), 'Payment removed.');
+  Future<void> _reversePayment(BillPayment p) async {
+    final what = 'Tk ${taka(p.amount)} by ${p.method} on ${billDate(p.paidOn)}.'
+        '${p.advanceId == null ? '' : ' The money goes back to the client\'s advance.'}';
+    if (await askToReverse(context, what, paymentId: p.id) && mounted) await _load();
   }
 
   Future<void> _void(Bill b) async {
@@ -298,15 +305,16 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           onReviewed: _load,
                         ),
                       ),
+                    for (final v in _waiting) VoucherCard(key: ValueKey(v.id), voucher: v, onChanged: _load),
                     if (b.canSavePdf || b.payments.isNotEmpty)
                       _Payments(
                         bill: b,
                         canRecord: (me?.canRecordPayments ?? false) && b.isOwed && !_busy,
-                        canRemove: (p) => approver || (me?.canRecordPayments ?? false) && p.createdBy == me?.id,
+                        canReverse: me?.canRecordPayments ?? false,
                         onRecord: () => _recordPayment(b),
                         advance: _ledger?.unusedAdvance ?? 0,
                         onUseAdvance: () => _useAdvance(b, _ledger!),
-                        onRemove: (p) => _removePayment(b, p),
+                        onReverse: _reversePayment,
                         onReceipt: _busy ? null : (p) => _printReceipt(b, p),
                       ),
                     Container(
@@ -404,22 +412,22 @@ class _Payments extends StatelessWidget {
   const _Payments({
     required this.bill,
     required this.canRecord,
-    required this.canRemove,
+    required this.canReverse,
     required this.onRecord,
     required this.advance,
     required this.onUseAdvance,
-    required this.onRemove,
+    required this.onReverse,
     required this.onReceipt,
   });
   final Bill bill;
   final bool canRecord;
-  final bool Function(BillPayment) canRemove;
+  final bool canReverse;
   final VoidCallback onRecord;
 
   /// The client's unused advance, in paisa.
   final int advance;
   final VoidCallback onUseAdvance;
-  final void Function(BillPayment) onRemove;
+  final void Function(BillPayment) onReverse;
   final void Function(BillPayment)? onReceipt;
 
   @override
@@ -468,7 +476,9 @@ class _Payments extends StatelessWidget {
                     subtitle: Text(
                       [
                         billDate(p.paidOn),
+                        if (p.bankAccount != null) p.bankAccount!.label,
                         if (p.createdByName != null) 'by ${p.createdByName}',
+                        if (p.approvedByName != null) 'approved by ${p.approvedByName}',
                         if (p.note != null) p.note!,
                       ].join('  ·  '),
                       style: muted,
@@ -483,11 +493,11 @@ class _Payments extends StatelessWidget {
                             icon: const Icon(Icons.receipt_long_rounded),
                             onPressed: onReceipt == null ? null : () => onReceipt!(p),
                           ),
-                        if (canRemove(p))
+                        if (canReverse)
                           IconButton(
-                            tooltip: 'Remove payment',
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: () => onRemove(p),
+                            tooltip: 'Reverse payment',
+                            icon: const Icon(Icons.undo_rounded),
+                            onPressed: () => onReverse(p),
                           ),
                       ],
                     ),
@@ -544,102 +554,6 @@ class PayStatusChip extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(s.label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
-    );
-  }
-}
-
-/// Bottom sheet: amount (starts at what is owed), date, method, reference.
-class _PaymentSheet extends StatefulWidget {
-  const _PaymentSheet({required this.bill});
-  final Bill bill;
-
-  @override
-  State<_PaymentSheet> createState() => _PaymentSheetState();
-}
-
-class _PaymentSheetState extends State<_PaymentSheet> {
-  late final _amount = TextEditingController(text: (widget.bill.outstanding / 100).toStringAsFixed(2));
-  final _reference = TextEditingController();
-  final _note = TextEditingController();
-  DateTime _date = DateTime.now();
-  String _method = 'Bank transfer';
-  String? _problem;
-
-  @override
-  void dispose() {
-    _amount.dispose();
-    _reference.dispose();
-    _note.dispose();
-    super.dispose();
-  }
-
-  void _done() {
-    final v = double.tryParse(_amount.text.replaceAll(',', '').trim());
-    final paisa = v == null ? null : (v * 100).round();
-    final owed = widget.bill.outstanding;
-    setState(
-      () => _problem = paisa == null || paisa <= 0
-          ? 'Type the amount received.'
-          : paisa > owed
-              ? 'Only Tk ${taka(owed)} is owed.'
-              : null,
-    );
-    if (_problem != null) return;
-    Navigator.pop(
-      context,
-      BillPayment(paidOn: _date, amount: paisa!, method: _method, reference: _reference.text, note: _note.text),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = widget.bill;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        MediaQuery.of(context).viewInsets.bottom + AppSpacing.md,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Payment on ${b.billNo}', style: Theme.of(context).textTheme.titleLarge),
-            Text('Owed: Tk ${taka(b.outstanding)}', style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: 'Amount received (Tk)', errorText: _problem),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DateField(label: 'Paid on', date: _date, onChanged: (d) => setState(() => _date = d)),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<String>(
-              initialValue: _method,
-              decoration: const InputDecoration(labelText: 'Method'),
-              items: [for (final m in BillPayment.methods) DropdownMenuItem(value: m, child: Text(m))],
-              onChanged: (m) => setState(() => _method = m ?? _method),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _reference,
-              decoration: const InputDecoration(labelText: 'Reference', hintText: 'Cheque / transaction no.'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(controller: _note, decoration: const InputDecoration(labelText: 'Note (optional)')),
-            const SizedBox(height: AppSpacing.md),
-            ElevatedButton.icon(
-              onPressed: _done,
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('Record payment'),
-              style: ElevatedButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
