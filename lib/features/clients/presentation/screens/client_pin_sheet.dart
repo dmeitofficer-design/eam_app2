@@ -283,7 +283,7 @@ class _ClientPinSheetState extends State<_ClientPinSheet> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Save pin'),
+                    : const Text('Set location'),
               ),
             ],
           ),

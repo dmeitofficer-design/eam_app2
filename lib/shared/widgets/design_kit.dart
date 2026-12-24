@@ -269,6 +269,15 @@ class DesignFormTheme extends StatelessWidget {
             textStyle: DesignType.elms(15, DesignLook.link, FontWeight.w500),
           ),
         ),
+        segmentedButtonTheme: SegmentedButtonThemeData(
+          style: SegmentedButton.styleFrom(
+            foregroundColor: DesignInk.primary,
+            selectedForegroundColor: DesignLook.link,
+            selectedBackgroundColor: AppColors.accentSurface,
+            side: BorderSide(color: DesignInk.primary.withValues(alpha: 0.24)),
+            textStyle: DesignType.elms(15, DesignInk.primary, FontWeight.w500),
+          ),
+        ),
         dividerTheme: theme.dividerTheme.copyWith(color: DesignLook.hairline),
       ),
       child: child,
@@ -544,11 +553,7 @@ class DocButton extends StatelessWidget {
         onPressed: onPressed,
         icon: Icon(icon, size: 22),
         label: Text(label),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 46),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
+        style: DesignLook.outlinePill(DesignInk.primary),
       ),
     );
   }
@@ -572,7 +577,7 @@ class DocHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: theme.textTheme.titleLarge),
-        Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary)),
+        Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: DesignInk.subtitle)),
       ],
     );
     if (phone) {

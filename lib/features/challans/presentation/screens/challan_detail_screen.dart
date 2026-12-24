@@ -13,7 +13,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/widgets/a4_box.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart';
+import '../../../purchases/presentation/widgets/purchase_widgets.dart' show formatBillDate;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
@@ -188,7 +191,9 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final auth = context.watch<AuthBloc>().state;
     final me = auth is AuthAuthenticated ? auth.profile : null;
     final c = _c;
@@ -223,10 +228,13 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
                                 onPressed: _busy ? null : _print,
                               ),
                               if (leftToBill)
-                                DocButton(
-                                  label: 'Make bill',
-                                  icon: Icons.request_quote_rounded,
-                                  onPressed: _busy ? null : () => _makeBill(c),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                                  child: ElevatedButton(
+                                    onPressed: _busy ? null : () => _makeBill(c),
+                                    style: DesignLook.pill(DesignLook.action),
+                                    child: const Text('Make bill'),
+                                  ),
                                 ),
                               if (!c.isVoid && !billed)
                                 IconButton(
@@ -265,26 +273,28 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
 
   /// Void, billed, delete-request and approval notes above the document.
   List<Widget> notes(DeliveryChallan c, bool approver, bool billed, String billNos, bool leftToBill) => [
-        if (c.isVoid) _Note(color: AppColors.textTertiary, text: 'Void: ${c.voidReason ?? ''}'),
+        if (c.isVoid) DocNote(status: 'Void', color: DesignInk.subtitle, text: c.voidReason ?? ''),
         if (billed)
-          _Note(
-            color: AppColors.success,
-            text: '${leftToBill ? 'Partly billed' : 'Billed'} on $billNos. '
-                'Void or delete the bill to edit this challan.',
+          DocNote(
+            status: leftToBill ? 'Partly billed' : 'Billed',
+            color: leftToBill ? DesignLook.warnText : DesignLook.approveText,
+            text: 'On $billNos. Void or delete the bill to edit this challan.',
           ),
         if (c.deleteRequested)
-          _Note(
-            color: AppColors.error,
-            text: '${c.deleteRequestedByName} asked to delete this'
-                '${c.deleteReason == null ? '' : ': ${c.deleteReason}'}',
+          DocNote(
+            status: 'Delete requested',
+            color: DesignLook.dangerText,
+            text: 'By ${c.deleteRequestedByName}${c.deleteReason == null ? '' : ': ${c.deleteReason}'}',
             actions: approver
                 ? [
-                    TextButton(
+                    OutlinedButton(
                       onPressed: _busy ? null : () => _reviewDelete(c, false),
+                      style: DesignLook.outlinePill(DesignInk.primary),
                       child: const Text('Keep it'),
                     ),
                     ElevatedButton(
                       onPressed: _busy ? null : () => _reviewDelete(c, true),
+                      style: DesignLook.pill(DesignLook.destroy),
                       child: const Text('Delete'),
                     ),
                   ]
@@ -310,30 +320,6 @@ class _ChallanDetailScreenState extends State<ChallanDetailScreen> {
       ];
 }
 
-class _Note extends StatelessWidget {
-  const _Note({required this.color, required this.text, this.actions = const []});
-  final Color color;
-  final String text;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          children: [
-            Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
-            ...actions,
-          ],
-        ),
-      );
-}
-
 /// Number, status and who did what around the real PDF.
 class _Document extends StatelessWidget {
   const _Document({required this.challan, required this.actions});
@@ -346,35 +332,30 @@ class _Document extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = challan;
-    final muted = theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary);
+    final muted = theme.textTheme.bodySmall;
 
-    return Container(
+    return DesignCard(
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DocHeader(
             title: c.challanNo ?? '',
-            subtitle: '${challanDate(c.date)}${c.fileNo == null ? '' : '  ·  File ${c.fileNo}'}',
+            subtitle: [c.clientName, formatBillDate(c.date), if (c.fileNo != null) 'File ${c.fileNo}'].join(' · '),
             actions: actions,
-            status: ChallanStatusChip(challan: c),
+            status: DocStatus(challanStatuses(c, null).first),
           ),
-          const Divider(height: AppSpacing.lg),
+          Divider(height: AppSpacing.lg, color: DesignLook.hairline),
           // The approver sees exactly what will print.
           A4Box(child: ChallanPreview(draft: () => c)),
-          const Divider(height: AppSpacing.lg),
+          Divider(height: AppSpacing.lg, color: DesignLook.hairline),
           Text(
             [
               if (c.createdByName != null) 'Prepared by ${c.createdByName}',
               if (c.updatedByName != null && c.updatedAt != null)
                 'last changed by ${c.updatedByName}, ${DateFormat('d MMM yyyy, h:mm a').format(c.updatedAt!.toLocal())}',
               if (c.reviewedByName != null && !c.isPending) 'reviewed by ${c.reviewedByName}',
-            ].join('  ·  '),
+            ].join(' · '),
             style: muted,
           ),
         ],

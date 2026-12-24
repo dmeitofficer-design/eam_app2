@@ -65,7 +65,7 @@ class _EngineersListScreenState extends State<EngineersListScreen> {
                 Navigator.pop(dialogContext);
               }
             },
-            child: const Text('Save'),
+            child: const Text('Add engineer'),
           ),
         ],
       ),

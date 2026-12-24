@@ -14,9 +14,10 @@ import 'letterhead.dart';
 import 'models/bill.dart';
 import 'models/company_settings.dart';
 
-/// "INV0005-R2": the payment's place among the bill's payments, oldest first.
-// shortcut: numbers come from the order, so removing an earlier payment renumbers later ones; store a number if receipts must never change.
-String receiptNo(Bill b, BillPayment p) => '${b.billNo}-R${b.payments.length - b.payments.indexOf(p)}';
+/// The stored number; "INV0005-R2" (its place among the bill's payments) on
+/// a copy saved before receipts were numbered.
+String receiptNo(Bill b, BillPayment p) =>
+    p.receiptNo ?? '${b.billNo}-R${b.payments.length - b.payments.indexOf(p)}';
 
 /// Paid up to and including [p] (payments are newest first).
 int paidUpTo(Bill b, BillPayment p) =>
@@ -35,6 +36,7 @@ Future<Uint8List> buildReceiptPdf(Bill b, BillPayment p, {CompanySettings? setti
       ('Amount', 'Tk ${taka(p.amount)}'),
       ('In words', takaInWords(p.amount)),
       ('Paid by', [p.method, if ((p.reference ?? '').isNotEmpty) p.reference!].join(', ')),
+      if (p.bankAccount != null) ('Received in', p.bankAccount!.label),
       if ((p.note ?? '').isNotEmpty) ('Note', p.note!),
     ],
     sums: [('Bill amount', b.net), ('Paid to date', upTo), ('Balance', left)],
@@ -59,10 +61,11 @@ Future<Uint8List> buildLedgerReceiptPdf(
         ('Date', billDate(e.date)),
         ('Received from', clientName),
         ('Address', clientAddress.trim()),
-        ('Against', e.kind == LedgerKind.advance ? ['Advance', if (e.linkText != null) e.linkText!].join(', ') : 'Previous due'),
+        ('Against', e.kind == LedgerKind.advance ? ['Advance', e.linkText ?? e.itemsText].whereType<String>().join(', ') : 'Previous due'),
         ('Amount', 'Tk ${taka(e.amount)}'),
         ('In words', takaInWords(e.amount)),
         ('Paid by', [e.method!, if (e.reference != null) e.reference!].join(', ')),
+        if (e.bankAccount != null) ('Received in', e.bankAccount!.label),
         if (e.note != null) ('Note', e.note!),
       ],
       receivedBy: e.createdByName,

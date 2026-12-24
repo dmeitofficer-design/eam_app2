@@ -118,10 +118,33 @@ void main() {
     await tester.pump();
     expect(find.text('55 mm'), findsOneWidget);
 
-    await tester.tap(find.text('Save settings'));
-    await tester.pump();
+    // A second bank account needs its details, then is saved with the rest.
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+
+    await tap('Add bank account');
+    await tap('Update settings');
+    expect(repo.saved, isNull);
+    ScaffoldMessenger.of(tester.element(find.byType(CompanySettingsPage))).clearSnackBars(); // it covers the button
+    await tester.pumpAndSettle();
+    for (final (label, value) in [
+      ('Account name', 'DME Dutch'),
+      ('Account no.', '777'),
+      ('Bank name', 'Dutch-Bangla Bank'),
+      ('Branch (needed only on bills)', 'Banani'),
+      ('Routing no. / Swift code (needed only on bills)', '090'),
+    ]) {
+      await tester.enterText(find.widgetWithText(TextField, label).last, value);
+    }
+    await tap('Print this one on bills');
+    await tap('Update settings');
+    expect((repo.saved?.bankAccountNo, repo.saved?.otherAccounts.single.accountNo), ('777', CompanySettings.fallback.bankAccountNo));
     expect(repo.saved?.letterheadTopMm, 55);
-    expect(repo.saved?.bankBranch, CompanySettings.fallback.bankBranch);
+    expect((repo.saved?.bankBranch, repo.saved?.otherAccounts.single.branch), ('Banani', CompanySettings.fallback.bankBranch));
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 }

@@ -13,6 +13,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/amount_input.dart';
 import '../../../../shared/widgets/design_kit.dart';
 import '../../data/models/bill_draft.dart';
 import '../../data/repositories/purchases_repository.dart';
@@ -28,7 +29,7 @@ class BillPrefill {
 class AddBillPage extends StatefulWidget {
   const AddBillPage({super.key, this.prefill, this.sourceLabel = 'Manual', this.editBillId});
 
-  /// Set when editing an existing bill: Save replaces it instead of adding one.
+  /// Set when editing an existing bill: saving replaces it instead of adding one.
   final String? editBillId;
 
   /// Null for manual entry.
@@ -281,7 +282,7 @@ class _AddBillPageState extends State<AddBillPage> {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () => Navigator.pop(c, true),
-                          child: const Text('Save anyway'),
+                          child: const Text('Record anyway'),
                         ),
                       ),
                     ],
@@ -475,7 +476,7 @@ class _AddBillPageState extends State<AddBillPage> {
                         icon: _saving
                             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : const Icon(Icons.check_rounded, size: 20),
-                        label: const Text('Save bill'),
+                        label: Text(widget.editBillId == null ? 'Record purchase' : 'Update purchase'),
                       ),
                       const SizedBox(height: AppSpacing.xl),
                     ],
@@ -544,7 +545,8 @@ class _ItemEditor extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: row.price,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: amountKeyboard,
+                inputFormatters: const [AmountInput()],
                 decoration: const InputDecoration(labelText: 'Unit price (Tk)'),
               ),
             ),
@@ -608,7 +610,8 @@ class _TotalsBox extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: amountKeyboard,
+                inputFormatters: const [AmountInput()],
           decoration: InputDecoration(
             labelText: 'Total printed on the bill',
             helperText: helper ?? 'Optional: type it to check the lines',

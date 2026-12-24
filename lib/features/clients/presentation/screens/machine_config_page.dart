@@ -495,7 +495,7 @@ class _ModelSheetState extends State<_ModelSheet> {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _save,
-                        child: Text(widget.existing == null ? 'Add' : 'Save'),
+                        child: Text(widget.existing == null ? 'Add' : 'Update'),
                       ),
                     ),
                   ],

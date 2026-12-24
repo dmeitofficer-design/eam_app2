@@ -353,7 +353,7 @@ class _EngineerFormSheetState extends State<EngineerFormSheet> {
                   Expanded(
                     flex: 19, // 380 px
                     child: _ActionButton(
-                      label: isEdit ? 'Save changes' : 'Create New',
+                      label: isEdit ? 'Update' : 'Create New',
                       background: const Color(0xFFCCFFAA),
                       roundLeft: false,
                       trailing: _saving

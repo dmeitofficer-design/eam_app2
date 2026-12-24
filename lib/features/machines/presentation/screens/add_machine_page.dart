@@ -904,7 +904,7 @@ if (_ipCtrls.isEmpty) {
                               width: 22,
                               child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                             )
-                          : Text(_isEdit ? 'Save Changes' : 'Add Machine', style: const TextStyle(fontSize: 16)),
+                          : Text(_isEdit ? 'Update Machine' : 'Add Machine', style: const TextStyle(fontSize: 16)),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),

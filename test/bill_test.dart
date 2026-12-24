@@ -168,7 +168,7 @@ void main() {
     expect(Bill.fromJson({...row, 'approval_status': 'pending'}).isOwed, isFalse);
     expect(
       BillPayment(paidOn: DateTime(2026, 12, 1), amount: 12345, method: 'Cash', reference: ' ').toPayload(),
-      {'paid_on': '2026-12-01', 'amount': 123.45, 'method': 'Cash', 'reference': null, 'note': null},
+      {'paid_on': '2026-12-01', 'amount': 123.45, 'method': 'Cash', 'reference': null, 'note': null, 'bank_account': null},
     );
   });
 

@@ -12,12 +12,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../core/utils/feedback.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../config/data/repositories/config_repository.dart';
 import '../../../config/presentation/bloc/config_bloc.dart';
 import '../../../config/presentation/widgets/library_field.dart';
+import '../../../purchases/presentation/widgets/purchase_widgets.dart' show serialStyle;
 import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
 import '../widgets/challan_preview.dart';
@@ -469,7 +472,9 @@ class _FormState extends State<_Form> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesignFormTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 900;
     // Room for the form and the preview side by side.
@@ -481,12 +486,13 @@ class _FormState extends State<_Form> {
     return Scaffold(
       backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        title: Text(_e == null ? 'New challan' : 'Edit ${_e.challanNo}'),
+        backgroundColor: AppColors.surface0,
+        title: Text(_e == null ? 'New challan' : 'Edit ${_e.challanNo}', style: theme.textTheme.titleMedium),
         actions: [
           if (!sidePreview)
             TextButton.icon(
               onPressed: _openPreview,
-              icon: const Icon(Icons.visibility_rounded, size: 18),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
               label: const Text('Preview'),
             ),
         ],
@@ -504,14 +510,14 @@ class _FormState extends State<_Form> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Section(title: 'CHALLAN', children: [
+                      DesignFormSection(title: 'Challan', children: [
                         Row(
                           children: [
                             Expanded(
                               child: InputDecorator(
                                 decoration: const InputDecoration(labelText: 'Challan no'),
                                 child: Text(_e?.challanNo ?? 'Given on save (CN…)',
-                                    style: TextStyle(color: _e == null ? AppColors.textTertiary : null),),
+                                    style: TextStyle(color: _e == null ? DesignInk.subtitle : null),),
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
@@ -522,7 +528,7 @@ class _FormState extends State<_Form> {
                         TextField(controller: _fileNo, decoration: const InputDecoration(labelText: 'File no (physical file)')),
                       ],),
                       gap,
-                      _Section(title: 'CUSTOMER', children: [
+                      DesignFormSection(title: 'Customer', children: [
                         _clientField(
                           controller: _client,
                           focus: _clientFocus,
@@ -556,8 +562,8 @@ class _FormState extends State<_Form> {
                         ),
                       ],),
                       gap,
-                      _Section(
-                        title: 'FINAL DESTINATION',
+                      DesignFormSection(
+                        title: 'Final destination',
                         trailing: TextButton(
                           onPressed: () => setState(() {
                             _deliverClientId = _clientId;
@@ -590,7 +596,7 @@ class _FormState extends State<_Form> {
                         ],
                       ),
                       gap,
-                      _Section(title: 'REFERENCES', children: [
+                      DesignFormSection(title: 'References', children: [
                         _numberAndDate(_quotationNo, 'Quotation no', _quotationDate, (d) => _quotationDate = d),
                         gap,
                         _numberAndDate(_workOrderNo, 'Work order / PO no', _workOrderDate, (d) => _workOrderDate = d),
@@ -641,24 +647,21 @@ class _FormState extends State<_Form> {
                         onPressed: () => setState(() => _items.add(_ItemRow())),
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: const Text('Add item'),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), shape: const StadiumBorder()),
                       ),
                       gap,
-                      _Section(title: 'NOTE', children: [
+                      DesignFormSection(title: 'Note', children: [
                         TextField(controller: _note, minLines: 1, maxLines: 4, decoration: const InputDecoration(labelText: 'Note')),
                       ],),
                       if (_formError != null) ...[
                         gap,
-                        Text(_formError!, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error)),
+                        Text(_formError!, style: theme.textTheme.bodySmall?.copyWith(color: DesignLook.dangerText)),
                       ],
                       const SizedBox(height: AppSpacing.md),
-                      ElevatedButton.icon(
+                      ElevatedButton(
                         onPressed: _saving ? null : _save,
-                        icon: _saving
+                        child: _saving
                             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.check_rounded, size: 18),
-                        label: const Text('Save challan'),
-                        style: ElevatedButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
+                            : Text(_e == null ? 'Create challan' : 'Update challan'),
                       ),
                       const SizedBox(height: AppSpacing.xl),
                     ],
@@ -700,13 +703,13 @@ class _ItemEditor extends StatelessWidget {
     final warranties = {..._warranties, row.warranty}.toList()..sort();
     const gap = SizedBox(height: AppSpacing.sm);
 
-    return _Section(
-      title: 'ITEM ${index + 1}',
+    return DesignFormSection(
+      title: 'Item ${index + 1}',
       trailing: onRemove == null
           ? null
           : IconButton(
               tooltip: 'Remove item',
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
+              icon: Icon(Icons.delete_outlined, color: DesignLook.dangerText, size: 20),
               onPressed: onRemove,
             ),
       children: [
@@ -771,52 +774,50 @@ class _ItemEditor extends StatelessWidget {
           decoration: const InputDecoration(labelText: 'Description * (e.g. 500mA X-Ray Machine)'),
         ),
         gap,
-        Row(
-          children: [
-            if (!row.film) ...[
-            SizedBox(
-              width: 80,
-              child: TextField(
-                controller: row.qty,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) => onChanged(),
-                decoration: const InputDecoration(labelText: 'Qty *'),
+        if (!row.film)
+          Row(
+            children: [
+              SizedBox(
+                width: 80,
+                child: TextField(
+                  controller: row.qty,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => onChanged(),
+                  decoration: const InputDecoration(labelText: 'Qty *'),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('u${row.unit}'),
-                isExpanded: true,
-                initialValue: _units.contains(row.unit) ? row.unit : null,
-                decoration: const InputDecoration(labelText: 'Unit'),
-                items: [for (final u in _units) DropdownMenuItem(value: u, child: Text(u))],
-                onChanged: (v) {
-                  row.unit = v ?? 'Pcs';
-                  onChanged();
-                },
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('u${row.unit}'),
+                  isExpanded: true,
+                  style: theme.textTheme.bodyLarge,
+                  initialValue: _units.contains(row.unit) ? row.unit : null,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: [for (final u in _units) DropdownMenuItem(value: u, child: Text(u))],
+                  onChanged: (v) {
+                    row.unit = v ?? 'Pcs';
+                    onChanged();
+                  },
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
             ],
-            Expanded(
-              flex: 2,
-              child: DropdownButtonFormField<int>(
-                key: ValueKey('w${row.warranty}'),
-                isExpanded: true,
-                initialValue: row.warranty,
-                decoration: const InputDecoration(labelText: 'Warranty'),
-                items: [
-                  for (final w in warranties) DropdownMenuItem(value: w, child: Text(w == 0 ? 'None' : warrantyText(w))),
-                ],
-                onChanged: (v) {
-                  row.warranty = v ?? 0;
-                  onChanged();
-                },
-              ),
-            ),
+          ),
+        if (!row.film) gap,
+        DropdownButtonFormField<int>(
+          key: ValueKey('w${row.warranty}'),
+          isExpanded: true,
+          style: theme.textTheme.bodyLarge,
+          initialValue: row.warranty,
+          decoration: const InputDecoration(labelText: 'Warranty'),
+          items: [
+            for (final w in warranties) DropdownMenuItem(value: w, child: Text(w == 0 ? 'None' : warrantyText(w))),
           ],
+          onChanged: (v) {
+            row.warranty = v ?? 0;
+            onChanged();
+          },
         ),
         // Films: size, then cartons / packets / pcs.
         if (row.film) ...[
@@ -826,6 +827,7 @@ class _ItemEditor extends StatelessWidget {
             Expanded(
               child: DropdownButtonFormField<String>(
                 isExpanded: true,
+                style: theme.textTheme.bodyLarge,
                 initialValue: row.size.text.trim().isEmpty ? null : row.size.text.trim(),
                 decoration: const InputDecoration(labelText: 'Size in inch (films)'),
                 items: [
@@ -907,7 +909,7 @@ class _ItemEditor extends StatelessWidget {
           minLines: 1,
           maxLines: 6,
           onChanged: (_) => onChanged(),
-          style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+          style: serialStyle,
           decoration: InputDecoration(
             labelText: 'Serial numbers (one per line)',
             errorText: mismatch ? '$serials serials but qty is ${row.qtyValue}' : null,
@@ -935,8 +937,8 @@ class _ItemEditor extends StatelessWidget {
             SegmentedButton<String>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: 'Standard PC', label: Text('Standard PC'), icon: Icon(Icons.computer_rounded)),
-                ButtonSegment(value: 'Brand PC', label: Text('Brand PC'), icon: Icon(Icons.verified_outlined)),
+                ButtonSegment(value: 'Standard PC', label: Text('Standard PC')),
+                ButtonSegment(value: 'Brand PC', label: Text('Brand PC')),
               ],
               selected: {row.wsType},
               onSelectionChanged: (v) {
@@ -969,42 +971,4 @@ class _ItemEditor extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children, this.trailing});
-  final String title;
-  final List<Widget> children;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: AppRadius.card,
-          border: Border.all(color: AppColors.surface2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(letterSpacing: 1.5, color: AppColors.textTertiary),
-                  ),
-                ),
-                if (trailing != null) trailing!,
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            ...children,
-          ],
-        ),
-      );
 }

@@ -1,12 +1,13 @@
-import 'dart:typed_data';
-
 import 'package:eam_platform/features/approvals/data/models/approval_status.dart';
 import 'package:eam_platform/features/bills/data/models/bill.dart';
 import 'package:eam_platform/features/bills/data/models/company_settings.dart';
 import 'package:eam_platform/features/bills/data/receipt_pdf.dart';
 import 'package:eam_platform/features/clients/data/models/hospital_client.dart';
 import 'package:eam_platform/features/ledger/data/client_ledger.dart';
+import 'package:eam_platform/features/ledger/data/ledger_voucher.dart';
 import 'package:eam_platform/features/ledger/data/statement_pdf.dart';
+import 'package:eam_platform/shared/widgets/amount_input.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
@@ -141,6 +142,78 @@ void main() {
     final back = LedgerEntry.fromJson({...p, 'id': 'a', 'receipt_no': 'MR0001'});
     expect(back.amount, 1050);
     expect(back.linkText, 'Challan CN0009');
+  });
+
+  // 35,000 contracted, 20,000 paid before, 15,000 left.
+  final contract = LedgerEntry(
+    id: 'k',
+    kind: LedgerKind.openingDue,
+    date: DateTime(2025),
+    amount: 1500000,
+    contractValue: 3500000,
+    reference: 'C-12',
+    items: const [LedgerItem('Samsung HS40', 1)],
+    priorPayments: [
+      PriorPayment(
+        date: DateTime(2025, 2),
+        amount: 2000000,
+        method: 'Bank transfer',
+        bankAccount: const BankAccount(accountName: 'DME', accountNo: '777', bankName: 'DBBL'),
+      ),
+    ],
+  );
+
+  test('an old contract shows its value and what was paid before', () async {
+    final l = ClientLedger([contract], const []);
+    expect(l.rows.map((r) => (r.debit, r.credit, r.balance)), [(3500000, 0, 3500000), (0, 2000000, 1500000)]);
+    expect(l.oldDueLeft, 1500000);
+    expect(receivedIn(DateTime(2025, 2), [contract], const []), 0); // received before the app
+    final back = LedgerEntry.fromJson({...contract.toPayload(), 'id': 'k'});
+    expect((back.contractValue, back.priorPayments.single.amount, back.itemsText), (3500000, 2000000, '1 × Samsung HS40'));
+    expect(back.priorPayments.single.bankAccount?.accountNo, '777');
+    expect(l.rows.last.detail, contains('DBBL, A/C 777'));
+    final text = _text(await buildStatementPdf(_client, l, settings: CompanySettings.fallback));
+    for (final s in ['Old contract C-12', '35,000.00', '20,000.00', '15,000.00 Dr']) {
+      expect(text, contains(s));
+    }
+  });
+
+  test('a reversed entry stays in the ledger with its reversal, and adds up to nothing', () {
+    LedgerVoucher reversal(Map<String, dynamic> payload, int amount) => LedgerVoucher(
+          id: 'v$amount',
+          kind: VoucherKind.reversal,
+          clientName: 'A',
+          billNo: payload.containsKey('payment_id') ? 'INV0001' : null,
+          date: DateTime(2026, 12, 9),
+          amount: amount,
+          payload: {...payload, 'reason': 'Typed twice'},
+          status: 'approved',
+          createdRole: 'accountant',
+          createdAt: DateTime(2026, 12, 9),
+        );
+    final l = ClientLedger(entries, bills, vouchers: [
+      reversal({'ledger_id': 'k', 'original': {...contract.toPayload(), 'id': 'k'}}, 1500000),
+      reversal({'payment_id': 'p', 'original': {'id': 'p', 'paid_on': '2026-12-08', 'amount': 700, 'method': 'Cash', 'receipt_no': 'MR0009'}}, 70000),
+    ],);
+    expect(l.balance, 0);
+    expect(l.rows.last.balance, 0);
+    expect(l.rows.where((r) => r.title.startsWith('Reversal')).map((r) => (r.title, r.debit, r.credit)), [
+      ('Reversal: Old contract C-12', 0, 1500000),
+      ('Reversal: Payment on INV0001', 70000, 0),
+    ]);
+  });
+
+  test('only amounts can be typed', () {
+    String type(String s, [String old = '5']) =>
+        const AmountInput().formatEditUpdate(TextEditingValue(text: old), TextEditingValue(text: s)).text;
+    expect([for (final s in ['12.50', '', '1,234.5', '.5']) type(s)], ['12.50', '', '1234.5', '.5']);
+    expect([for (final s in ['5a', '-5', '5.123', '5.1.2', '৫']) type(s)], everyElement('5'));
+    expect(type('10.333', '10.3333'), '10.333');
+  });
+
+  test('quotation numbers', () {
+    expect(['DME/BRAC/26-27/256', 'dme/tsh/26-27/7'].every(isUsualQuotationNo), isTrue);
+    expect(['256', 'DME/BRAC/256', 'DME-TSH-7079/24'].any(isUsualQuotationNo), isFalse);
   });
 
   test('the statement prints every line and the closing balance', () async {

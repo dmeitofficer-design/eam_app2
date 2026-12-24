@@ -1162,7 +1162,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
               const SizedBox(height: 30),
               Center(
                 child: _CreateUserButton(
-                  label: _isEdit ? 'Save' : 'Create User',
+                  label: _isEdit ? 'Update User' : 'Create User',
                   onPressed: _saving ? null : _save,
                 ),
               ),

@@ -3,6 +3,41 @@
 // Company details printed on bills, and the VAT / AIT defaults
 // (migration 028). One row, edited by admins; each bill keeps a copy.
 
+/// One of our bank accounts.
+class BankAccount {
+  const BankAccount({
+    required this.accountName,
+    required this.accountNo,
+    required this.bankName,
+    this.branch = '',
+    this.routing = '',
+  });
+  final String accountName;
+  final String accountNo;
+  final String bankName;
+  final String branch;
+  final String routing;
+
+  /// "The City Bank PLC., A/C 1502436027001"
+  String get label => '$bankName, A/C $accountNo';
+
+  factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
+        accountName: j['account_name'] as String? ?? '',
+        accountNo: j['account_no'] as String? ?? '',
+        bankName: j['bank_name'] as String? ?? '',
+        branch: j['branch'] as String? ?? '',
+        routing: j['routing'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName.trim(),
+        'account_no': accountNo.trim(),
+        'bank_name': bankName.trim(),
+        'branch': branch.trim(),
+        'routing': routing.trim(),
+      };
+}
+
 class CompanySettings {
   const CompanySettings({
     this.companyName = 'Digital Machinery Equipment',
@@ -11,6 +46,7 @@ class CompanySettings {
     this.bankName = 'The City Bank PLC.',
     this.bankBranch = 'House: 28, Road: 11, Block: F, Banani, Gulshan, Dhaka-1212',
     this.bankRouting = '225260438 / CIBLBDDH',
+    this.otherAccounts = const [],
     this.signatoryName = 'Md. Razu Raihan (Akil)',
     this.signatoryTitle = 'Accounts Officer',
     this.signatoryPhone = '+8801321222166',
@@ -34,6 +70,9 @@ class CompanySettings {
   final String bankName;
   final String bankBranch;
   final String bankRouting;
+
+  /// Accounts besides the one printed on bills (migration 036).
+  final List<BankAccount> otherAccounts;
   final String signatoryName;
   final String signatoryTitle;
   final String signatoryPhone;
@@ -53,6 +92,18 @@ class CompanySettings {
   final double letterheadBottomMm;
   final String? updatedByName;
 
+  /// Every account money can come into; the one on bills first.
+  List<BankAccount> get accounts => [
+        BankAccount(
+          accountName: bankAccountName,
+          accountNo: bankAccountNo,
+          bankName: bankName,
+          branch: bankBranch,
+          routing: bankRouting,
+        ),
+        ...otherAccounts,
+      ];
+
   factory CompanySettings.fromJson(Map<String, dynamic> j) {
     String s(String k, String d) => (j[k] as String?)?.trim().isNotEmpty ?? false ? (j[k] as String).trim() : d;
     const f = fallback;
@@ -63,6 +114,9 @@ class CompanySettings {
       bankName: s('bank_name', f.bankName),
       bankBranch: s('bank_branch', f.bankBranch),
       bankRouting: s('bank_routing', f.bankRouting),
+      otherAccounts: [
+        for (final a in j['bank_accounts'] as List? ?? const []) BankAccount.fromJson(a as Map<String, dynamic>),
+      ],
       signatoryName: s('signatory_name', f.signatoryName),
       signatoryTitle: s('signatory_title', f.signatoryTitle),
       signatoryPhone: s('signatory_phone', f.signatoryPhone),
@@ -85,6 +139,7 @@ class CompanySettings {
         'bank_name': bankName.trim(),
         'bank_branch': bankBranch.trim(),
         'bank_routing': bankRouting.trim(),
+        'bank_accounts': [for (final a in otherAccounts) a.toJson()],
         'signatory_name': signatoryName.trim(),
         'signatory_title': signatoryTitle.trim(),
         'signatory_phone': signatoryPhone.trim(),

@@ -140,14 +140,10 @@ class BillsRepository {
     return out;
   }
 
+  /// Waits for a second person's approval (migration 036).
   Future<void> addPayment(String billId, BillPayment p) async {
     await _client.rpc('add_bill_payment', params: {'p_bill': billId, 'p': p.toPayload()});
-    OfflineCache.invalidate('sales-bills');
-  }
-
-  Future<void> deletePayment(String id) async {
-    await _client.rpc('delete_bill_payment', params: {'p_id': id});
-    OfflineCache.invalidate('sales-bills');
+    OfflineCache.invalidate('ledger');
   }
 
   // ── Letterhead and PDFs (migration 030) ─────────────────────

@@ -35,6 +35,7 @@ import '../../features/challans/data/models/delivery_challan.dart';
 import '../../features/ledger/data/client_balance.dart';
 import '../../features/ledger/presentation/client_ledger_screen.dart';
 import '../../features/ledger/presentation/ledgers_screen.dart';
+import '../../features/ledger/presentation/voucher_card.dart';
 import '../../features/challans/presentation/screens/challans_screen.dart';
 import '../../features/challans/presentation/screens/challan_detail_screen.dart';
 import '../shell/app_shell.dart';
@@ -267,6 +268,9 @@ GoRouter buildRouter(AuthBloc authBloc) {
               ),
               state.pageKey,
             ),
+            routes: [
+              GoRoute(path: 'waiting', builder: (context, state) => const WaitingScreen()),
+            ],
           ),
           GoRoute(
             path: '/quotations',

@@ -1,7 +1,8 @@
 // lib/features/ledger/presentation/client_ledger_screen.dart
 //
-// One client's ledger: totals, the forms for opening due, advances and old
-// due payments, and every line with its running balance.
+// One client's ledger: totals, what waits for approval, the pages to record
+// opening dues, advances and old due payments, and every approved line with
+// its running balance.
 
 import 'dart:async';
 
@@ -25,7 +26,8 @@ import '../../clients/data/models/hospital_client.dart';
 import '../../clients/data/repositories/clients_repository.dart';
 import '../data/client_ledger.dart';
 import '../data/ledger_repository.dart';
-import 'ledger_sheets.dart';
+import 'transaction_pages.dart';
+import 'voucher_card.dart';
 
 class ClientLedgerScreen extends StatefulWidget {
   const ClientLedgerScreen({super.key, required this.clientId});
@@ -66,15 +68,10 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action, [String? done]) async {
+  Future<void> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
       await action();
-      if (!mounted) return;
-      if (done == null) return;
-      unawaited(HapticFeedback.lightImpact());
-      AppFeedback.success(context, done);
-      await _load();
     } catch (e) {
       if (!mounted) return;
       unawaited(HapticFeedback.mediumImpact());
@@ -82,6 +79,13 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Opens a transaction page; it stays open, with what was typed, if the
+  /// server refuses.
+  Future<void> _open(Widget page) async {
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => page));
+    if ((sent ?? false) && mounted) await _load();
   }
 
   Future<void> _add(LedgerKind kind, {int? max, LedgerEntry? advance}) async {
@@ -94,39 +98,33 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
       });
       if (!mounted) return;
     }
-    final e = await showLedgerEntrySheet(context, kind, max: max, challans: challans, advance: advance);
-    if (e == null || !mounted) return;
-    await _run(() => _repo.add(widget.clientId, e), '${kind.label} of Tk ${taka(e.amount)} saved.');
-  }
-
-  Future<void> _useOnOldDue(ClientLedger l) async {
-    final use = await showUseAdvanceSheet(
-      context,
-      ledger: l,
-      advances: l.usableAdvances(),
-      on: 'the old due',
-      owed: l.oldDueLeft,
-    );
-    if (use == null || !mounted) return;
-    await _run(() => _repo.useAdvance(use.id, amount: use.amount), 'Tk ${taka(use.amount)} of the advance used.');
-  }
-
-  Future<void> _remove(LedgerEntry e) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove this entry?'),
-        content: Text('${e.kind.label} of Tk ${taka(e.amount)} on ${billDate(e.date)}. '
-            '${e.sourceId == null ? '' : 'The money goes back to the advance. '}'
-            'Managers and admins are told.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
-        ],
+    await _open(
+      TransactionPage(
+        kind: kind,
+        clientName: _client!.name,
+        balance: _ledger!.balance,
+        max: max,
+        challans: challans,
+        advance: advance,
+        onSubmit: (e) => _repo.add(widget.clientId, e),
       ),
     );
-    if (ok != true || !mounted) return;
-    await _run(() => _repo.delete(e.id!), 'Entry removed.');
+  }
+
+  Future<void> _useOnOldDue(ClientLedger l) => _open(
+        UseAdvancePage(
+          clientName: _client!.name,
+          ledger: l,
+          advances: l.usableAdvances(),
+          on: 'the old due',
+          owed: l.oldDueLeft,
+          onSubmit: (id, amount) => _repo.useAdvance(id, amount: amount),
+        ),
+      );
+
+  Future<void> _reverse(LedgerEntry e) async {
+    final what = '${e.kind.label} of Tk ${taka(e.amount)} on ${billDate(e.date)}.';
+    if (await askToReverse(context, what, entryId: e.id) && mounted) await _load();
   }
 
   Future<void> _print(String name, Future<Uint8List> Function(BillsRepository) pdf) => _run(() async {
@@ -194,7 +192,8 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
           label: Text(label),
         );
 
-    return Container(
+    final waiting = l.waiting;
+    final card = Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: DesignLook.fill,
@@ -254,33 +253,51 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
               ),
             )
           else ...[
-            if (wide) const _Line(cells: ['Date', 'Details', 'Billed / due', 'Received', 'Balance'], header: true),
-            for (final r in rows) _row(theme, r, l, c, wide, canWrite, (me?.canApproveChallans ?? false), me?.id),
+            if (wide) const _Line(cells: ['Date', 'Details', 'Debit', 'Credit', 'Balance'], header: true),
+            for (final r in rows) _row(theme, r, l, c, wide, canWrite),
           ],
         ],
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (waiting.isNotEmpty) ...[
+          Text('Waiting for approval: not counted yet', style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          for (final v in waiting) VoucherCard(key: ValueKey(v.id), voucher: v, onChanged: _load),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+        card,
+      ],
+    );
   }
 
-  Widget _row(
-    ThemeData theme, LedgerRow r, ClientLedger l, HospitalClient c, bool wide, bool canWrite, bool approver, String? myId,) {
-    final e = r.entry;
+  Widget _row(ThemeData theme, LedgerRow r, ClientLedger l, HospitalClient c, bool wide, bool canWrite) {
+    // A reversed entry is only history.
+    final e = r.reversed ? null : r.entry;
     final unused = e?.kind == LedgerKind.advance ? l.unusedOf(e!) : 0;
     final menu = <(String, VoidCallback)>[
       if (e?.receiptNo != null) ('Print money receipt', () => _print(e!.receiptNo!, (p) => p.ledgerReceiptPdf(c, e))),
       if (canWrite && unused > 0) ('Refund', () => _add(LedgerKind.refund, max: unused, advance: e)),
-      if (e != null && (approver || canWrite && e.createdBy == myId)) ('Remove', () => _remove(e)),
+      if (e != null && canWrite) ('Reverse', () => _reverse(e)),
     ];
     final muted = theme.textTheme.bodySmall;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(r.title, style: theme.textTheme.titleSmall),
+        Text(
+          r.title,
+          style: r.reversed && r.credit + r.debit > 0 && !r.title.startsWith('Reversal')
+              ? theme.textTheme.titleSmall?.copyWith(decoration: TextDecoration.lineThrough)
+              : theme.textTheme.titleSmall,
+        ),
         for (final s in [
           if (!wide) billDate(r.date),
           r.detail,
           if (unused > 0) 'Unused: Tk ${taka(unused)}',
-          if (e?.createdByName != null) 'by ${e!.createdByName}',
+          if (e?.createdByName != null)
+            'by ${e!.createdByName}${e.approvedByName == null ? '' : ', approved by ${e.approvedByName}'}',
         ])
           if (s.isNotEmpty) Text(s, style: muted),
       ],

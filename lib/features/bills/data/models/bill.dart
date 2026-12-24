@@ -156,6 +156,9 @@ class BillPayment {
     this.createdByName,
     this.createdBy,
     this.advanceId,
+    this.bankAccount,
+    this.receiptNo,
+    this.approvedByName,
   });
 
   static const methods = ['Cash', 'Cheque', 'Bank transfer', 'Mobile banking', 'Other'];
@@ -177,6 +180,13 @@ class BillPayment {
   /// the money was received earlier. Null for money received now.
   final String? advanceId;
 
+  /// Our account the money came into (bank transfers).
+  final BankAccount? bankAccount;
+
+  /// Null when the money came from an advance: that has its own receipt.
+  final String? receiptNo;
+  final String? approvedByName;
+
   factory BillPayment.fromJson(Map<String, dynamic> j) => BillPayment(
         id: j['id'] as String?,
         paidOn: DateTime.parse(j['paid_on'] as String),
@@ -187,6 +197,9 @@ class BillPayment {
         createdByName: j['created_by_name'] as String?,
         createdBy: j['created_by'] as String?,
         advanceId: j['advance_id'] as String?,
+        bankAccount: j['bank_account'] == null ? null : BankAccount.fromJson(j['bank_account'] as Map<String, dynamic>),
+        receiptNo: j['receipt_no'] as String?,
+        approvedByName: j['approved_by_name'] as String?,
       );
 
   /// What add_bill_payment() takes.
@@ -196,6 +209,7 @@ class BillPayment {
         'method': method,
         'reference': _blank(reference),
         'note': _blank(note),
+        'bank_account': bankAccount?.toJson(),
       };
 }
 
