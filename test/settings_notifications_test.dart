@@ -1,3 +1,7 @@
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+import 'package:eam_platform/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:eam_platform/features/auth/data/models/user_profile.dart';
+import 'package:eam_platform/features/approvals/data/repositories/approvals_repository.dart';
 // Company settings (letterhead marks, save) and the notifications list.
 
 import 'package:eam_platform/core/theme/app_theme.dart';
@@ -29,6 +33,40 @@ class _Push implements PushNotifications {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class _Auth extends Cubit<AuthState> implements AuthBloc {
+  _Auth() : super(AuthAuthenticated(UserProfile(id: 'me', role: AppRole.manager, createdAt: DateTime(2026))));
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Approvals implements ApprovalsRepository {
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _NotesRepo implements NotificationsRepository {
+  _NotesRepo(this.items);
+  final List<AppNotification> items;
+  final cleared = <String>[];
+  bool fail = false;
+  @override
+  Future<List<AppNotification>> fetchRecent({int limit = 50}) async => items;
+  @override
+  RealtimeChannel watchInserts(String userId, void Function() onInsert) => _Channel();
+  @override
+  Future<void> unwatch(RealtimeChannel channel) async {}
+  @override
+  Future<void> clear(String id) async {
+    if (fail) return Future.delayed(const Duration(milliseconds: 50), () => throw Exception('offline'));
+    cleared.add(id);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Channel extends Fake implements RealtimeChannel {}
+
 class _Notes extends Cubit<NotificationsState> implements NotificationsCubit {
   _Notes(List<AppNotification> items) : super(NotificationsState(items: items));
   int cleared = 0;
@@ -46,6 +84,41 @@ void main() {
     expect(notificationDay(DateTime(2027, 1, 1, 0, 5), now), 'Today');
     expect(notificationDay(DateTime(2026, 12, 31, 23, 59), now), 'Yesterday');
     expect(notificationDay(DateTime(2026, 12, 30, 23, 59), now), 'Earlier');
+  });
+
+  testWidgets('a swipe clears one; it comes back when the server refuses', (tester) async {
+    AppNotification note(String id, int day) =>
+        AppNotification(id: id, title: 'Note $id', isRead: false, createdAt: DateTime(2026, 1, day));
+    final repo = _NotesRepo([note('new', 3), note('mid', 2), note('old', 1)]);
+    final cubit = NotificationsCubit(repository: repo, approvals: _Approvals(), authBloc: _Auth());
+    await tester.pumpWidget(
+      RepositoryProvider<PushNotifications>.value(
+        value: _Push(),
+        child: BlocProvider<NotificationsCubit>.value(
+          value: cubit,
+          child: MaterialApp(theme: AppTheme.light(), home: const NotificationsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Note mid'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(repo.cleared, ['mid']);
+    // A list fetched before the delete still has it.
+    await cubit.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Note mid'), findsNothing);
+    expect(cubit.state.unread, 2);
+
+    repo.fail = true;
+    await tester.drag(find.text('Note new'), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect([for (final n in cubit.state.items) n.id], ['new', 'old']);
+    expect(find.text('Note new'), findsOneWidget);
+    await cubit.close();
+    await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
   testWidgets('Clear all asks first', (tester) async {

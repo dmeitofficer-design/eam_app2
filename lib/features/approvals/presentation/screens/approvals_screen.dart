@@ -186,7 +186,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       'rejected' => ('Rejected', DesignLook.dangerText),
       _ => ('Waiting', DesignInk.subtitle),
     };
-    final reviewer = firstNameOf(r.reviewedByName);
+    final reviewer = personName(r.reviewedByName);
     return _ItemRow(
       icon: Icons.delete_outlined,
       title: r.targetLabel,
@@ -357,7 +357,7 @@ String _signature(String verb, String? by, DateTime at) {
   final local = at.toLocal();
   final thisYear = local.year == DateTime.now().year;
   return [
-    by == null ? verb : '$verb by ${firstNameOf(by)}',
+    by == null ? verb : '$verb by ${personName(by)}',
     DateFormat(thisYear ? 'd MMM, h:mm a' : 'd MMM yyyy, h:mm a').format(local),
   ].join(' · ');
 }

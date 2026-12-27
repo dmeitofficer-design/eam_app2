@@ -1040,7 +1040,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
     // An admin editing someone keeps that person's current role selectable.
     final roles = {...widget.roles, if (widget.existing != null) widget.existing!.role}.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
-    final firstName = firstNameOf(_nameCtrl.text);
+    final name = personName(_nameCtrl.text);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -1128,7 +1128,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
                   child: Text(
-                    firstName.isEmpty ? 'Share it with them.' : 'Share it with $firstName.',
+                    name.isEmpty ? 'Share it with them.' : 'Share it with $name.',
                     style: DesignType.elms(12.5, DesignInk.subtitle, FontWeight.w300),
                   ),
                 ),

@@ -74,8 +74,8 @@ class PortalTabs extends StatelessWidget {
         color: dark ? AppColors.surface0 : Colors.white,
         border: Border(bottom: BorderSide(color: dark ? AppColors.surface2 : const Color(0xFFE6E7E8))),
       ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
+      child: _TabStrip(
+        open: tabs.indexWhere((t) => t.path == location),
         children: [
           for (final t in tabs)
             DecoratedBox(
@@ -109,6 +109,136 @@ class PortalTabs extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tabs side by side. While some don't fit, that edge fades out under an
+/// arrow that moves to them; the open tab is always scrolled into view.
+class _TabStrip extends StatefulWidget {
+  const _TabStrip({required this.open, required this.children});
+  final int open;
+  final List<Widget> children;
+
+  @override
+  State<_TabStrip> createState() => _TabStripState();
+}
+
+class _TabStripState extends State<_TabStrip> {
+  final _scroll = ScrollController();
+  final _openKey = GlobalKey();
+  bool _before = false;
+  bool _after = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _showOpen();
+  }
+
+  @override
+  void didUpdateWidget(_TabStrip old) {
+    super.didUpdateWidget(old);
+    if (old.open != widget.open) _showOpen();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _showOpen() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final tab = _openKey.currentContext;
+        if (tab == null) return;
+        unawaited(Scrollable.ensureVisible(
+          tab,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        ),);
+      });
+
+  bool _measure(ScrollMetrics m) {
+    final before = m.extentBefore > 4, after = m.extentAfter > 4;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  void _step(double by) {
+    HapticFeedback.selectionClick();
+    final p = _scroll.position;
+    unawaited(_scroll.animateTo(
+      (p.pixels + by).clamp(p.minScrollExtent, p.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    ),);
+  }
+
+  Widget _edge({required bool left}) {
+    final dark = ThemeController.isDarkMode;
+    final color = dark ? AppColors.surface0 : Colors.white;
+    return Positioned(
+      left: left ? 0 : null,
+      right: left ? null : 0,
+      top: 0,
+      bottom: 0,
+      width: 52,
+      child: Semantics(
+        button: true,
+        label: left ? 'Earlier tabs' : 'More tabs',
+        child: GestureDetector(
+          onTap: () => _step(left ? -160 : 160),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: left ? Alignment.centerRight : Alignment.centerLeft,
+                end: left ? Alignment.centerLeft : Alignment.centerRight,
+                colors: [color.withValues(alpha: 0), color],
+                stops: const [0, 0.55],
+              ),
+            ),
+            child: Align(
+              alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+              child: Icon(
+                left ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                color: dark ? AppColors.textPrimary : Colors.black,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) => _measure(n.metrics),
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) => _measure(n.metrics),
+              child: SingleChildScrollView(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, tab) in widget.children.indexed)
+                      i == widget.open ? KeyedSubtree(key: _openKey, child: tab) : tab,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_before) _edge(left: true),
+          if (_after) _edge(left: false),
+        ],
+      );
 }
 
 /// Portal sections this user can open: (label, path, open now).

@@ -11,6 +11,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/utils/feedback.dart';
@@ -43,6 +44,23 @@ String _approver(BuildContext context) {
   return approverOf(auth is AuthAuthenticated ? auth.profile.role.value : '');
 }
 
+/// A coin dropping into a tray: money received ahead. Coloured and sized by
+/// the button it is in.
+class AdvanceIcon extends StatelessWidget {
+  const AdvanceIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = IconTheme.of(context);
+    return SvgPicture.asset(
+      'assets/icons/advance.svg',
+      width: icon.size,
+      height: icon.size,
+      colorFilter: icon.color == null ? null : ColorFilter.mode(icon.color!, BlendMode.srcIn),
+    );
+  }
+}
+
 /// The page around every form: [form] and [summary] side by side on wide
 /// screens, then the one button.
 class _Frame extends StatelessWidget {
@@ -61,7 +79,7 @@ class _Frame extends StatelessWidget {
   final List<Widget> Function(BuildContext) form;
   final Widget Function(BuildContext) summary;
   final String button;
-  final IconData icon;
+  final Widget icon;
   final bool busy;
   final VoidCallback onDone;
 
@@ -86,7 +104,7 @@ class _Frame extends StatelessWidget {
           onPressed: busy ? null : onDone,
           icon: busy
               ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(icon, size: 20),
+              : IconTheme.merge(data: const IconThemeData(size: 20), child: icon),
           label: Text(button),
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -439,11 +457,11 @@ class _TransactionState extends State<_Transaction> {
   Widget build(BuildContext context) {
     final bill = _p.bill;
     final (title, button, icon) = switch (_p.kind) {
-      LedgerKind.openingDue => ('Opening due', 'Record opening due', Icons.history_rounded),
-      LedgerKind.advance => ('Advance received', 'Record advance', Icons.savings_rounded),
-      LedgerKind.duePayment when bill != null => ('Payment on ${bill.billNo}', 'Record payment', Icons.payments_rounded),
-      LedgerKind.duePayment => ('Payment of the old due', 'Record payment', Icons.payments_rounded),
-      LedgerKind.refund => ('Refund advance ${_p.advance?.receiptNo ?? ''}', 'Record refund', Icons.undo_rounded),
+      LedgerKind.openingDue => ('Opening due', 'Record opening due', const Icon(Icons.history_rounded)),
+      LedgerKind.advance => ('Advance received', 'Record advance', const AdvanceIcon()),
+      LedgerKind.duePayment when bill != null => ('Payment on ${bill.billNo}', 'Record payment', const Icon(Icons.payments_rounded)),
+      LedgerKind.duePayment => ('Payment of the old due', 'Record payment', const Icon(Icons.payments_rounded)),
+      LedgerKind.refund => ('Refund advance ${_p.advance?.receiptNo ?? ''}', 'Record refund', const Icon(Icons.undo_rounded)),
     };
     return _Frame(
       title: title,
@@ -848,7 +866,7 @@ class _UseAdvancePageState extends State<UseAdvancePage> {
       title: 'Use advance on ${widget.on}',
       subtitle: widget.clientName,
       button: 'Use advance',
-      icon: Icons.swap_horiz_rounded,
+      icon: const Icon(Icons.swap_horiz_rounded),
       busy: _busy,
       onDone: _done,
       form: (_) => [

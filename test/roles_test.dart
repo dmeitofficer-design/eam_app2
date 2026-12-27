@@ -8,6 +8,12 @@ UserProfile _as(String role) => UserProfile.fromJson({
     });
 
 void main() {
+  test('"added by" shows the whole name, not just "Md."', () {
+    expect(personName(' Md. Razu Raihan Akil '), 'Md. Razu Raihan Akil');
+    expect(personName('rafi@dme.com'), 'rafi');
+    expect(personName(null), '');
+  });
+
   test('accountant = viewer + purchases', () {
     final a = _as('accountant');
     expect(a.role, AppRole.accountant);

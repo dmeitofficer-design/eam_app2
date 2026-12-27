@@ -88,54 +88,74 @@ class _LedgersScreenState extends State<LedgersScreen> {
     final all = _all ?? const <ClientBalance>[];
     final shown = pickBalances(all, _filter, _sort, _search.text);
 
+    final top = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HiddenWhileTyping(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_waiting.isNotEmpty) _waitingBar(theme),
+                    _summary(shown),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                ),
+              ),
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search client name, ID or phone',
+                  prefixIcon: Icon(Icons.search_rounded, color: DesignInk.subtitle, size: 20),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          color: DesignInk.subtitle,
+                          onPressed: () => setState(_search.clear),
+                        ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              _controls(all),
+              if (wide)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, 0),
+                  child: _Cells(
+                    cells: const ['Old due', 'Unpaid bills', 'Advance', 'Balance'],
+                    header: true,
+                    child: Text('Client', style: theme.textTheme.bodySmall),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: DesignLook.hairline),
+      ],
+    );
+    final list = RefreshIndicator(
+      onRefresh: _load,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // Phones: the top scrolls along, or it fills all the room the keyboard leaves.
+          if (!wide) SliverToBoxAdapter(child: top),
+          _list(theme, shown, wide, hPad),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: AppColors.surface0,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_waiting.isNotEmpty) _waitingBar(theme),
-                  _summary(shown),
-                  const SizedBox(height: AppSpacing.md),
-                  TextField(
-                    controller: _search,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Search client name, ID or phone',
-                      prefixIcon: Icon(Icons.search_rounded, color: DesignInk.subtitle, size: 20),
-                      suffixIcon: _search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.close_rounded, size: 20),
-                              color: DesignInk.subtitle,
-                              onPressed: () => setState(_search.clear),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  _controls(all),
-                  if (wide)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, 0),
-                      child: _Cells(
-                        cells: const ['Old due', 'Unpaid bills', 'Advance', 'Balance'],
-                        header: true,
-                        child: Text('Client', style: theme.textTheme.bodySmall),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: DesignLook.hairline),
-            Expanded(child: _list(theme, shown, wide, hPad)),
-          ],
-        ),
+        child: wide
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [top, Expanded(child: list)])
+            : list,
       ),
     );
   }
@@ -194,7 +214,8 @@ class _LedgersScreenState extends State<LedgersScreen> {
       spacing: AppSpacing.xl,
       runSpacing: AppSpacing.sm,
       children: [
-        total('Due · ${shown.length == 1 ? '1 client' : '${shown.length} clients'}', shown.fold(0, (s, b) => s + b.due)),
+        total(
+            'Due · ${shown.length == 1 ? '1 client' : '${shown.length} clients'}', shown.fold(0, (s, b) => s + b.due)),
         total('Advance held', shown.fold(0, (s, b) => s + b.advance)),
       ],
     );
@@ -250,11 +271,13 @@ class _LedgersScreenState extends State<LedgersScreen> {
     );
   }
 
+  /// A sliver: the clients, or why there are none.
   Widget _list(ThemeData theme, List<ClientBalance> shown, bool wide, double hPad) {
     if (_error != null) {
-      return Center(
+      return SliverFillRemaining(
+        hasScrollBody: false,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(_error!, textAlign: TextAlign.center),
             TextButton(
@@ -268,36 +291,35 @@ class _LedgersScreenState extends State<LedgersScreen> {
         ),
       );
     }
-    if (_all == null) return const Center(child: CircularProgressIndicator());
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: shown.isEmpty
-          ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                const SizedBox(height: 80),
-                Text(
-                  _search.text.trim().isNotEmpty
-                      ? 'No client matches here.'
-                      : _filter == BalanceFilter.advance
-                          ? 'No advances held.'
-                          : 'Nobody owes anything.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge,
-                ),
-                // To record a first due or advance for someone.
-                if (_filter != BalanceFilter.all)
-                  Center(
-                    child: TextButton(
-                      onPressed: () => setState(() => _filter = BalanceFilter.all),
-                      child: const Text('Look in all clients'),
-                    ),
+    if (_all == null) {
+      return const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()));
+    }
+    return shown.isEmpty
+        ? SliverList.list(
+            children: [
+              const SizedBox(height: 80),
+              Text(
+                _search.text.trim().isNotEmpty
+                    ? 'No client matches here.'
+                    : _filter == BalanceFilter.advance
+                        ? 'No advances held.'
+                        : 'Nobody owes anything.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge,
+              ),
+              // To record a first due or advance for someone.
+              if (_filter != BalanceFilter.all)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _filter = BalanceFilter.all),
+                    child: const Text('Look in all clients'),
                   ),
-              ],
-            )
-          : ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.lg),
+                ),
+            ],
+          )
+        : SliverPadding(
+            padding: EdgeInsets.fromLTRB(hPad, AppSpacing.md, hPad, AppSpacing.lg),
+            sliver: SliverList.builder(
               itemCount: shown.length,
               // Built lazily, so each row draws its own part of the card.
               itemBuilder: (_, i) {
@@ -324,7 +346,7 @@ class _LedgersScreenState extends State<LedgersScreen> {
                 );
               },
             ),
-    );
+          );
   }
 
   Widget _row(ThemeData theme, ClientBalance b, bool wide) {
@@ -350,7 +372,10 @@ class _LedgersScreenState extends State<LedgersScreen> {
       return _Cells(
         cells: [
           amount(b.oldDue),
-          if (b.unpaidBills == 0) '' else '${taka(b.billsDue)}\n${b.unpaidBills} ${b.unpaidBills == 1 ? 'bill' : 'bills'}',
+          if (b.unpaidBills == 0)
+            ''
+          else
+            '${taka(b.billsDue)}\n${b.unpaidBills} ${b.unpaidBills == 1 ? 'bill' : 'bills'}',
           amount(b.advance),
           balance,
         ],

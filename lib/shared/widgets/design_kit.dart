@@ -4,6 +4,7 @@
 // screens, the side menu and modals: the blue gradient header, pale cards,
 // outlined fields, gradient pill buttons and the blurred centered modal.
 
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -213,6 +214,82 @@ class DesignCard extends StatelessWidget {
       );
 }
 
+/// Slides away while the on-screen keyboard is open: what stands above a search
+/// field leaves its room to the results on a phone.
+class HiddenWhileTyping extends StatefulWidget {
+  const HiddenWhileTyping({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<HiddenWhileTyping> createState() => _HiddenWhileTypingState();
+}
+
+class _HiddenWhileTypingState extends State<HiddenWhileTyping> with WidgetsBindingObserver {
+  bool _typing = false;
+  double _keyboard = 0;
+
+  /// Where a list that this scrolls along with stood when typing began.
+  double _from = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // From the view: inside a Scaffold the MediaQuery no longer has the keyboard.
+  @override
+  void didChangeMetrics() {
+    final inset = View.of(context).viewInsets.bottom;
+    _keyboard = inset == 0 ? 0 : math.max(_keyboard, inset);
+    // Comes back while the keyboard still slides down, not after it. The
+    // margin is for keyboards that change height as you type.
+    final typing = inset > _keyboard * 0.7;
+    if (typing == _typing) return;
+    _from = _list?.pixels ?? 0;
+    setState(() => _typing = typing);
+  }
+
+  ScrollPosition? get _list {
+    final list = Scrollable.maybeOf(context)?.position;
+    return list?.axis == Axis.vertical ? list : null;
+  }
+
+  /// The focused field scrolls itself clear of the keyboard, but this giving up
+  /// its room does that already; both together push the field off the top.
+  void _holdList(double shown) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _typing) _list?.jumpTo(_from * shown);
+      });
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: _typing ? 0 : 1),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        child: SizedBox(width: double.infinity, child: widget.child),
+        builder: (context, shown, child) {
+          if (_typing) _holdList(shown);
+          return Offstage(
+            offstage: shown == 0,
+            child: ClipRect(
+              clipBehavior: shown == 1 ? Clip.none : Clip.hardEdge,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: shown,
+                child: Opacity(opacity: shown, child: child),
+              ),
+            ),
+          );
+        },
+      );
+}
+
 /// Text, fields and buttons of the form pages (bills, settings) and their sheets.
 class DesignFormTheme extends StatelessWidget {
   const DesignFormTheme({super.key, required this.child});
@@ -311,10 +388,11 @@ class DesignFormSection extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: AppSpacing.xs),
               child: Text(warning!, style: DesignType.elms(14, DesignLook.warnText, FontWeight.w500)),
             ),
-          DesignCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          ),
+          if (children.isNotEmpty)
+            DesignCard(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
         ],
       );
 }

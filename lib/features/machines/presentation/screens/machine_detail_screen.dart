@@ -4,9 +4,17 @@ import '../../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/theme/design_type.dart';
+import '../../../../core/widgets/error_state_widget.dart';
+import '../../../../shared/widgets/client_tag.dart';
+import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart' show tabularFigures;
+import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/updated_by_label.dart';
+import '../../../clients/presentation/screens/installed_machines.dart';
 import '../../../approvals/data/models/approval_status.dart';
 import '../../../approvals/data/repositories/approvals_repository.dart';
 import '../../../approvals/presentation/approval_widgets.dart';
@@ -16,16 +24,15 @@ import '../../../../core/utils/feedback.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../config/data/repositories/config_repository.dart';
 import '../../../config/presentation/bloc/config_bloc.dart';
-import '../../../engineers/presentation/bloc/engineers_bloc.dart';
 import '../../../engineers/presentation/screens/engineer_form_sheet.dart';
 import '../../data/models/installed_machine.dart';
-import '../../data/models/engineer.dart';
 import '../../data/models/machine_part.dart';
 import '../../data/repositories/machines_repository.dart';
 import '../../../purchases/data/models/purchase_bill.dart';
 import '../../../purchases/data/repositories/purchases_repository.dart';
 import '../../../purchases/presentation/widgets/purchase_widgets.dart';
 import '../bloc/machines_bloc.dart';
+import '../widgets/machine_form.dart' show machineDetailNames;
 import 'add_machine_page.dart';
 import 'invoice_viewer_screen.dart';
 
@@ -96,83 +103,51 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     context.read<MachinesBloc>().add(MachineFetchByIdRequested(widget.machineId));
   }
 
-  Future<void> _requestInvoiceUrl(String path) async {
-    context.read<MachinesBloc>().add(MachineInvoiceUrlRequested(path));
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = context.watch<AuthBloc>().state;
     final profile = authState is AuthAuthenticated ? authState.profile : null;
     final isAdmin = profile?.isAdmin ?? false;
 
-    return Scaffold(
-      backgroundColor: AppColors.surface0,
-      body: BlocConsumer<MachinesBloc, MachinesState>(
-        listener: (context, state) {
-          if (state is MachinesError) {
-            AppFeedback.error(context, state.message);
-          }
-        },
-        builder: (context, state) {
-          if (state is MachinesLoading) {
-            return Scaffold(
-              backgroundColor: AppColors.surface0,
-              body: const Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (state is MachinesError) {
-            return Scaffold(
-              backgroundColor: AppColors.surface0,
-              appBar: ShellBar(
-                leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-                title: const Text('Machine Detail'),
-              ),
-              body: Center(
-                child: Text(state.message,
-                    style: const TextStyle(color: AppColors.error),),
-              ),
-            );
-          }
-          if (state is MachineDetailLoaded) {
-            final machine = state.machine;
-            final isOwn = machine.createdBy != null && machine.createdBy == profile?.id;
-            final ownPending = isOwn && machine.approvalStatus == ApprovalStatus.pending;
-            final ownUnapproved = isOwn && machine.approvalStatus != ApprovalStatus.approved;
-            final canEdit = isAdmin || ownPending;
-            // Super admins delete, admins request deletion, submitters withdraw.
-            final canDelete = isAdmin || ownUnapproved;
-            return Scaffold(
-              backgroundColor: AppColors.surface0,
-              appBar: ShellBar(
-                leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-                title: Text('${state.machine.brand} ${state.machine.model}',
-                    overflow: TextOverflow.ellipsis,),
-                actions: [
-                  if (canEdit)
-                    IconButton(
-                      icon: const Icon(Icons.edit_rounded),
-                      tooltip: 'Edit machine',
-                      onPressed: () => _openEdit(state.machine),
-                    ),
-                  if (canDelete)
-                    IconButton(
-                      icon: const Icon(Icons.delete_rounded),
-                      tooltip: 'Delete machine',
-                      color: AppColors.error,
-                      onPressed: () => _deleteMachine(state.machine, ownSubmission: ownUnapproved),
-                    ),
-                ],
-              ),
-              body: _MachineDetailBody(
+    return BlocBuilder<MachinesBloc, MachinesState>(
+      builder: (context, state) {
+        final machine = state is MachineDetailLoaded ? state.machine : null;
+        final isOwn = machine?.createdBy != null && machine?.createdBy == profile?.id;
+        final ownPending = isOwn && machine?.approvalStatus == ApprovalStatus.pending;
+        final ownUnapproved = isOwn && machine?.approvalStatus != ApprovalStatus.approved;
+        return Scaffold(
+          backgroundColor: AppColors.surface0,
+          appBar: ShellBar(
+            leading: BackButton(onPressed: () => Navigator.of(context).pop()),
+            // Brand and model are the first thing on the page.
+            title: const Text('Machine'),
+            actions: [
+              if (machine != null && (isAdmin || ownPending))
+                IconButton(
+                  icon: const Icon(Icons.edit_rounded),
+                  tooltip: 'Edit machine',
+                  onPressed: () => _openEdit(machine),
+                ),
+              // Super admins delete, admins request deletion, submitters withdraw.
+              if (machine != null && (isAdmin || ownUnapproved))
+                IconButton(
+                  icon: const Icon(Icons.delete_rounded),
+                  tooltip: 'Delete machine',
+                  color: AppColors.error,
+                  onPressed: () => _deleteMachine(machine, ownSubmission: ownUnapproved),
+                ),
+            ],
+          ),
+          body: switch (state) {
+            MachineDetailLoaded() => _MachineDetailBody(
                 header: ApprovalBanner(
-                  status: machine.approvalStatus,
-                  rejectionReason: machine.rejectionReason,
-                  submittedBy: isOwn ? null : machine.updatedByName,
+                  status: state.machine.approvalStatus,
+                  rejectionReason: state.machine.rejectionReason,
+                  submittedBy: isOwn ? null : state.machine.updatedByName,
                   canReview: isAdmin,
                   review: ({required bool approve, String? reason}) =>
                       context.read<ApprovalsRepository>().reviewMachine(
-                            machine.id,
+                            state.machine.id,
                             approve: approve,
                             reason: reason,
                           ),
@@ -181,972 +156,475 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                 machine: state.machine,
                 signedInvoiceUrl: state.signedInvoiceUrl,
                 isAdmin: isAdmin,
-                onRequestInvoiceUrl: _requestInvoiceUrl,
-                onViewInvoice: (url) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => InvoiceViewerScreen(
-                        signedUrl: url,
-                        title: 'Invoice — ${state.machine.brand} ${state.machine.model}',
-                      ),
-                    ),
-                  );
-                },
               ),
-            );
-          }
-          return Scaffold(
-            backgroundColor: AppColors.surface0,
-            body: const Center(child: CircularProgressIndicator()),
-          );
-        },
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Body
-// ─────────────────────────────────────────────────────────────
-
-class _MachineDetailBody extends StatelessWidget {
-  const _MachineDetailBody({
-    this.header,
-    required this.machine,
-    required this.isAdmin,
-    required this.onRequestInvoiceUrl,
-    required this.onViewInvoice,
-    this.signedInvoiceUrl,
-  });
-
-  final Widget? header;
-  final InstalledMachine machine;
-  final bool isAdmin;
-  final String? signedInvoiceUrl;
-  final void Function(String path) onRequestInvoiceUrl;
-  final void Function(String url) onViewInvoice;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isDesktop = width >= 900;
-    final padding = EdgeInsets.all(isDesktop ? 32.0 : 16.0);
-
-    return SingleChildScrollView(
-      padding: padding,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: isDesktop ? 860 : double.infinity),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (header != null) header!,
-              // ── Identity (Includes PC and Conditional Specs) ───────
-              _MachineIdentityCard(machine: machine),
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Warranty Lifecycle ───────────────────────
-              _WarrantyLifecycle(machine: machine),
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Parts ────────────────────────────────────
-              if (machine.parts.isNotEmpty) ...[
-                _PartsCard(parts: machine.parts),
-                const SizedBox(height: AppSpacing.md),
-              ],
-
-              // ── Purchased parts (admin-only: prices) ─────
-              if (isAdmin) ...[
-                _PurchasedPartsCard(machineId: machine.id),
-                const SizedBox(height: AppSpacing.md),
-              ],
-
-              // ── Engineers ────────────────────────────────
-              _EngineersCard(
-                machine: machine,
-                isAdmin: isAdmin,
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Invoice ──────────────────────────────────
-              if (machine.invoiceUrl != null)
-                _InvoiceCard(
-                  machine: machine,
-                  signedUrl: signedInvoiceUrl,
-                  onRequestUrl: () => onRequestInvoiceUrl(machine.invoiceUrl!),
-                  onView: onViewInvoice,
-                ),
-
-              const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    UpdatedByLabel(
-                      name: machine.createdByName,
-                      at: machine.createdAt,
-                      prefix: 'Added by',
-                    ),
-                    UpdatedByLabel(name: machine.updatedByName, at: machine.updatedAt),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-
-// ─────────────────────────────────────────────────────────────
-// Machine identity card — Displays hardware parameters
-// ─────────────────────────────────────────────────────────────
-
-class _MachineIdentityCard extends StatelessWidget {
-  const _MachineIdentityCard({required this.machine});
-  final InstalledMachine machine;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fmt = DateFormat('d MMM yyyy');
-
-    // Check if any workstation PC configuration exists
-    final hasPcSpecs = machine.pcCpu != null ||
-        machine.pcRam != null ||
-        machine.pcStorage != null ||
-        machine.pcOs != null ||
-        machine.pcMobo != null || // Added check[cite: 5, 7]
-        machine.pcLanPorts != null; // Added check[cite: 5, 7]
-
-    return _SectionCard(
-      header: 'MACHINE DETAILS',
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: AppColors.accentSurface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: const Icon(Icons.precision_manufacturing_rounded,
-                  color: AppColors.accent, size: 26,),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${machine.brand} ${machine.model}',
-                      style: theme.textTheme.titleLarge,),
-                  Text(machine.machineType.label,
-                      style: theme.textTheme.bodyMedium,),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        const Divider(),
-        const SizedBox(height: AppSpacing.sm),
-        _DetailRow(label: 'Machine Type', value: machine.machineType.label),
-        _DetailRow(label: 'Brand', value: machine.brand),
-        _DetailRow(label: 'Model', value: machine.model),
-        if (machine.serialNumber != null)
-          _DetailRow(label: 'Serial No.', value: machine.serialNumber!),
-        if (machine.installationEngineerName != null)
-          _DetailRow(
-              label: 'Installed By', value: machine.installationEngineerName!,),
-        _DetailRow(
-            label: 'Install Date', value: fmt.format(machine.installationDate),),
-        _DetailRow(
-            label: 'Warranty Period', value: '${machine.warrantyPeriod} months',),
-        _DetailRow(
-            label: 'Expiry Date', value: fmt.format(machine.warrantyExpiryDate),),
-        if (machine.notes != null && machine.notes!.isNotEmpty)
-          _DetailRow(label: 'Notes', value: machine.notes!),
-
-        // ── CONDITIONAL FIELD SYSTEM SPECIFICATIONS ──────────────────
-        if (machine.machineType == MachineType.printer &&
-            (machine.printerAe != null || machine.printerPort != null)) ...[
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'PRINTER SPECIFICATIONS',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (machine.printerAe != null) _DetailRow(label: 'Printer AE Title', value: machine.printerAe!),
-          if (machine.printerIp1 != null) _DetailRow(label: 'Printer IP 1', value: machine.printerIp1!),
-          if (machine.printerIp2 != null) _DetailRow(label: 'Printer IP 2', value: machine.printerIp2!),
-          if (machine.printerPort != null) _DetailRow(label: 'Printer Port', value: machine.printerPort!),
-          if (machine.printerPcVersion != null) _DetailRow(label: 'PC Version', value: machine.printerPcVersion!),
-          if (machine.printerMbVersion != null) _DetailRow(label: 'MB Version', value: machine.printerMbVersion!),
-          if (machine.printerImagerVersion != null) _DetailRow(label: 'Imager Version', value: machine.printerImagerVersion!),
-        ],
-
-        if (machine.machineType == MachineType.xRay &&
-            (machine.xrayConsoleSl != null || machine.xrayTubeSl != null || machine.xrayGeneratorSl != null)) ...[
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'X-RAY SPECIFICATIONS',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (machine.xrayConsoleSl != null) _DetailRow(label: 'Console S/N', value: machine.xrayConsoleSl!),
-          if (machine.xrayTubeSl != null) _DetailRow(label: 'Tube S/N', value: machine.xrayTubeSl!),
-          if (machine.xrayGeneratorSl != null) _DetailRow(label: 'Generator S/N', value: machine.xrayGeneratorSl!),
-        ],
-
-        if (machine.machineType == MachineType.fpd &&
-            (machine.fpdAcqId != null || 
-             machine.fpdSoftware != null || 
-             machine.fpdLicenseType != null || // Added check[cite: 5, 7]
-             machine.fpdDongleSerial != null)) ...[ // Added check[cite: 5, 7]
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'FPD SPECIFICATIONS',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (machine.fpdAcqId != null) _DetailRow(label: 'Acquisition ID', value: machine.fpdAcqId!),
-          if (machine.fpdSoftware != null) _DetailRow(label: 'Software Name', value: machine.fpdSoftware!),
-          if (machine.fpdVersion != null) _DetailRow(label: 'Software Version', value: machine.fpdVersion!),
-          if (machine.fpdModule != null) _DetailRow(label: 'Module Info', value: machine.fpdModule!),
-          if (machine.fpdLicense != null) _DetailRow(label: 'License Key', value: machine.fpdLicense!),
-          if (machine.fpdLicenseType != null) _DetailRow(label: 'License Type', value: machine.fpdLicenseType!), // Added[cite: 5, 7]
-          if (machine.fpdDongleSerial != null) _DetailRow(label: 'Dongle S/N', value: machine.fpdDongleSerial!), // Added[cite: 5, 7]
-        ],
-
-        // ── WORKSTATION PC SUB-SECTION ───────────────────────────
-        if (hasPcSpecs) ...[
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'WORKSTATION HARDWARE',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (machine.pcCpu != null) _DetailRow(label: 'PC CPU', value: machine.pcCpu!),
-          if (machine.pcRam != null) _DetailRow(label: 'PC RAM', value: machine.pcRam!),
-          if (machine.pcStorage != null) _DetailRow(label: 'PC Storage', value: machine.pcStorage!),
-          if (machine.pcOs != null) _DetailRow(label: 'Operating System', value: machine.pcOs!),
-          if (machine.pcMobo != null) _DetailRow(label: 'Motherboard', value: machine.pcMobo!), // Added[cite: 5, 7]
-          if (machine.pcLanPorts != null) _DetailRow(label: 'LAN Ports', value: '${machine.pcLanPorts} ports'), // Added[cite: 5, 7]
-        ],
-
-        // ── ASSIGNED IP GRID ─────────────────────────────────────
-        if (machine.assignedIps.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'NETWORK CONFIGURATION (IP)',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: machine.assignedIps.map((ip) {
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: AppRadius.chip,
-                  border: Border.all(color: AppColors.surface3),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.lan_rounded, size: 12, color: AppColors.accent),
-                    const SizedBox(width: 6),
-                    Text(
-                      ip,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-
-        // ── SCALABLE METADATA GRID (EXTRA CUSTOM FIELDS) ───────────
-        if (machine.customMetadata.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.md),
-          const Divider(),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'ADDITIONAL PARAMETERS',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.sm,
-            children: machine.customMetadata.entries.map((entry) {
-              return SizedBox(
-                width: (MediaQuery.of(context).size.width >= 600) ? 260 : double.infinity,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.key,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      entry.value,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ],
-    );
-  }
-}
-// ─────────────────────────────────────────────────────────────
-// Warranty lifecycle bar
-// ─────────────────────────────────────────────────────────────
-
-class _WarrantyLifecycle extends StatelessWidget {
-  const _WarrantyLifecycle({required this.machine});
-  final InstalledMachine machine;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fmt = DateFormat('MMM yyyy');
-
-    final Color color;
-    final String statusLabel;
-    if (!machine.isWarrantyActive) {
-      color = AppColors.error;
-      statusLabel = 'EXPIRED';
-    } else if (machine.isWarrantyExpiringSoon) {
-      color = AppColors.warning;
-      statusLabel = 'EXPIRING SOON';
-    } else {
-      color = AppColors.success;
-      statusLabel = 'ACTIVE';
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('WARRANTY LIFECYCLE',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.5,
-                    color: AppColors.textTertiary,
-                  ),),
-              _StatusPill(label: statusLabel, color: color),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                machine.warrantyLeftMonths.toString(),
-                style: theme.textTheme.displaySmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: Text('months remaining',
-                    style: theme.textTheme.bodyMedium,),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: machine.warrantyProgressFraction,
-              minHeight: 8,
-              backgroundColor: AppColors.surface3,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(fmt.format(machine.installationDate),
-                  style: theme.textTheme.labelSmall,),
-              Text(fmt.format(machine.warrantyExpiryDate),
-                  style: theme.textTheme.labelSmall,),
-            ],
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Install Date', style: theme.textTheme.bodySmall),
-              Text('Expiry Date', style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Parts card
-// ─────────────────────────────────────────────────────────────
-
-class _PartsCard extends StatelessWidget {
-  const _PartsCard({required this.parts});
-  final List<MachinePart> parts;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _SectionCard(
-      header: 'MACHINE PARTS (${parts.length})',
-      children: [
-        ...parts.asMap().entries.map((entry) {
-          final i = entry.key;
-          final part = entry.value;
-          return Column(
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2,
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                    ),
-                    child: Center(
-                      child: Text('${i + 1}',
-                          style: theme.textTheme.labelSmall,),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(part.partName, style: theme.textTheme.titleSmall),
-                        Text('S/N: ${part.serialNumber}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
-                              color: AppColors.textSecondary,
-                            ),),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm, vertical: AppSpacing.xxs,),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2,
-                      borderRadius: AppRadius.chip,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.build_rounded,
-                            size: 10, color: AppColors.textTertiary,),
-                        const SizedBox(width: 4),
-                        Text('Part', style: theme.textTheme.labelSmall),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (i < parts.length - 1)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  child: Divider(height: 1),
-                ),
-            ],
-          );
-        }),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Purchased parts card — vendor-bill parts linked to this machine
-// ─────────────────────────────────────────────────────────────
-
-class _PurchasedPartsCard extends StatefulWidget {
-  const _PurchasedPartsCard({required this.machineId});
-  final String machineId;
-
-  @override
-  State<_PurchasedPartsCard> createState() => _PurchasedPartsCardState();
-}
-
-class _PurchasedPartsCardState extends State<_PurchasedPartsCard> {
-  late Future<List<MachinePurchasedPart>> _parts = _fetch();
-
-  Future<List<MachinePurchasedPart>> _fetch() =>
-      context.read<PurchasesRepository>().getPartsForMachine(widget.machineId);
-
-  Future<void> _openBill(String billId) async {
-    await context.push('/purchases/$billId');
-    if (mounted) setState(() => _parts = _fetch()); // links may have changed
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FutureBuilder<List<MachinePurchasedPart>>(
-      future: _parts,
-      builder: (context, snap) {
-        final parts = snap.data;
-        return _SectionCard(
-          header: 'PURCHASED PARTS${parts == null ? '' : ' (${parts.length})'}',
-          children: [
-            if (snap.hasError)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text("Couldn't load purchased parts.",
-                        style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error),),
-                  ),
-                  TextButton(onPressed: () => setState(() => _parts = _fetch()), child: const Text('Retry')),
-                ],
-              )
-            else if (parts == null)
-              const LinearProgressIndicator(minHeight: 2)
-            else if (parts.isEmpty)
-              Text('No vendor-bill parts linked yet. Link them from the Purchases tab.',
-                  style: theme.textTheme.bodySmall,)
-            else
-              for (final (i, p) in parts.indexed) ...[
-                if (i > 0)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                    child: Divider(height: 1),
-                  ),
-                InkWell(
-                  onTap: () => _openBill(p.billId),
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(p.item.description, style: theme.textTheme.titleSmall,
-                                maxLines: 2, overflow: TextOverflow.ellipsis,),
-                            Text(
-                              'S/N ${p.serial.serialNo}  ·  Bill ${p.billNo}  ·  ${formatBillDate(p.item.billDate)}',
-                              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            WarrantyLabel(item: p.item),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-                    ],
-                  ),
-                ),
-              ],
-          ],
+            MachinesError() => ErrorStateWidget(rawError: state.message, onRetry: _reload),
+            _ => Center(child: CircularProgressIndicator(color: DesignLook.link)),
+          },
         );
       },
     );
   }
 }
 
-/// ─────────────────────────────────────────────────────────────
-// Engineers card — Shows list of assigned engineers
-// ─────────────────────────────────────────────────────────────
+// ── Body ─────────────────────────────────────────────────────
 
-class _EngineersCard extends StatelessWidget {
-  const _EngineersCard({required this.machine, required this.isAdmin});
+class _MachineDetailBody extends StatelessWidget {
+  const _MachineDetailBody({
+    required this.header,
+    required this.machine,
+    required this.isAdmin,
+    this.signedInvoiceUrl,
+  });
+
+  final Widget header;
+  final InstalledMachine machine;
+  final bool isAdmin;
+  final String? signedInvoiceUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= AppConstants.tabletBreakpoint;
+    final facts = machineFacts(machine);
+    final card = _MachineCard(machine: machine);
+    final sections = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.lg,
+      children: [
+        if (facts.isNotEmpty) _Facts(facts),
+        if (machine.parts.isNotEmpty) _Parts(machine.parts),
+        // Admins only: it leads to the bills with their prices.
+        if (isAdmin) _PurchasedParts(machineId: machine.id),
+        _Engineers(machine: machine, isAdmin: isAdmin),
+        if (machine.invoiceUrl != null) _Invoice(machine: machine, signedUrl: signedInvoiceUrl),
+      ],
+    );
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(isDesktop ? AppSpacing.xl : AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (isDesktop)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 320, child: card),
+                const SizedBox(width: AppSpacing.lg),
+                Expanded(child: sections),
+              ],
+            )
+          else ...[
+            card,
+            const SizedBox(height: AppSpacing.lg),
+            sections,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+TextStyle get _name => DesignType.elms(16, DesignInk.primary, FontWeight.w500);
+TextStyle get _value => DesignType.elms(15, DesignInk.primary, FontWeight.w400).copyWith(height: 1.35);
+TextStyle get _small => DesignType.elms(14, DesignInk.subtitle, FontWeight.w400).copyWith(height: 1.35);
+const _rowPadding = EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm);
+
+// ── What it is, and its warranty ─────────────────────────────
+
+class _MachineCard extends StatelessWidget {
+  const _MachineCard({required this.machine});
+  final InstalledMachine machine;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = machine;
+    final fmt = DateFormat('d MMM yyyy');
+    final (warranty, color) = warrantyStatus(m);
+    final hasWarranty = m.warrantyPeriod > 0;
+    final author = _small.copyWith(fontSize: 13);
+    final divider = Divider(height: AppSpacing.xl, color: DesignLook.hairline);
+    return DesignCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('${m.brand} ${m.model}', style: DesignType.elms(22, DesignInk.primary, FontWeight.w600)),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (m.serialNumber?.isNotEmpty ?? false) ClientTag(m.serialNumber!),
+              Text(m.machineType.label, style: _small),
+            ],
+          ),
+          divider,
+          Text(warranty, style: DesignType.elms(18, color, FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(
+            hasWarranty
+                ? '${m.warrantyPeriod}-month warranty, '
+                    '${fmt.format(m.installationDate)} to ${fmt.format(m.warrantyExpiryDate)}'
+                : 'Installed ${fmt.format(m.installationDate)}',
+            style: _small.copyWith(fontFeatures: tabularFigures),
+          ),
+          if (hasWarranty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            WarrantyTimeline(m),
+          ],
+          if (m.notes?.isNotEmpty ?? false) ...[divider, Text(m.notes!, style: _value)],
+          divider,
+          if (m.installationEngineerName?.isNotEmpty ?? false) ...[
+            Text('Installed by ${m.installationEngineerName}', style: author),
+            const SizedBox(height: 4),
+          ],
+          UpdatedByLabel(name: m.createdByName, at: m.createdAt, prefix: 'Added by', style: author),
+          const SizedBox(height: 4),
+          UpdatedByLabel(name: m.updatedByName, at: m.updatedAt, style: author),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Details ──────────────────────────────────────────────────
+
+typedef FactGroup = (String title, List<(String, String)> rows);
+
+/// What is filled in about a machine, group by group.
+List<FactGroup> machineFacts(InstalledMachine m) {
+  FactGroup group(String title, List<(String, String?)> rows) => (
+        title,
+        [
+          for (final (label, value) in rows)
+            if (value != null && value.trim().isNotEmpty) (label, value),
+        ],
+      );
+  return [
+    if (m.machineType == MachineType.printer)
+      group('Printer', [
+        ('AE title', m.printerAe),
+        ('IP address 1', m.printerIp1),
+        ('IP address 2', m.printerIp2),
+        ('Port', m.printerPort),
+        ('PC version', m.printerPcVersion),
+        ('MB version', m.printerMbVersion),
+        ('Imager version', m.printerImagerVersion),
+      ]),
+    if (m.machineType == MachineType.xRay)
+      group('X-ray serial numbers', [
+        ('Console', m.xrayConsoleSl),
+        ('Tube', m.xrayTubeSl),
+        ('Generator', m.xrayGeneratorSl),
+      ]),
+    if (m.machineType == MachineType.fpd)
+      group('Detector and software', [
+        ('Acquisition ID', m.fpdAcqId),
+        ('Software', m.fpdSoftware),
+        ('Software version', m.fpdVersion),
+        ('Module', m.fpdModule),
+        ('License key', m.fpdLicense),
+        ('License type', m.fpdLicenseType),
+        ('Dongle serial', m.fpdDongleSerial),
+      ]),
+    group('Workstation PC', [
+      ('CPU', m.pcCpu),
+      ('RAM', m.pcRam),
+      ('Storage', m.pcStorage),
+      ('Operating system', m.pcOs),
+      ('Motherboard', m.pcMobo),
+      ('LAN ports', m.pcLanPorts?.toString()),
+    ]),
+    group('Network', [
+      for (final (i, ip) in m.assignedIps.indexed) (m.assignedIps.length == 1 ? 'IP address' : 'IP address ${i + 1}', ip),
+    ]),
+    group('Other', [for (final e in m.customMetadata.entries) (machineDetailNames[e.key] ?? e.key, e.value)]),
+  ].where((g) => g.$2.isNotEmpty).toList();
+}
+
+class _Facts extends StatelessWidget {
+  const _Facts(this.groups);
+  final List<FactGroup> groups;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: 'Details'),
+          DesignRowCard(
+            children: [
+              for (final (title, rows) in groups)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.xs,
+                    children: [
+                      Text(title, style: _name),
+                      for (final (label, value) in rows)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 4, child: Text(label, style: _small)),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              flex: 5,
+                              child: Text(value, style: _value.copyWith(fontFeatures: tabularFigures)),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+}
+
+// ── Parts ────────────────────────────────────────────────────
+
+class _Parts extends StatelessWidget {
+  const _Parts(this.parts);
+  final List<MachinePart> parts;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: 'Parts'),
+          DesignRowCard(
+            children: [
+              for (final p in parts)
+                Container(
+                  width: double.infinity,
+                  padding: _rowPadding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(p.partName, style: _name),
+                      Text(
+                        p.serialNumber.isEmpty ? 'No serial number' : 'S/N ${p.serialNumber}',
+                        style: _small.copyWith(fontFeatures: tabularFigures),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+}
+
+/// Parts from vendor bills linked to this machine.
+class _PurchasedParts extends StatefulWidget {
+  const _PurchasedParts({required this.machineId});
+  final String machineId;
+
+  @override
+  State<_PurchasedParts> createState() => _PurchasedPartsState();
+}
+
+class _PurchasedPartsState extends State<_PurchasedParts> {
+  late Future<List<MachinePurchasedPart>> _parts = _fetch();
+
+  Future<List<MachinePurchasedPart>> _fetch() =>
+      context.read<PurchasesRepository>().getPartsForMachine(widget.machineId);
+
+  void _reload() => setState(() {
+        _parts = _fetch();
+      });
+
+  Future<void> _openBill(String billId) async {
+    await context.push('/purchases/$billId');
+    if (mounted) _reload(); // links may have changed
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<MachinePurchasedPart>>(
+        future: _parts,
+        builder: (context, snap) {
+          final parts = snap.data;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(title: 'Purchased parts'),
+              if (snap.hasError)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Could not load purchased parts', style: _small.copyWith(color: DesignLook.dangerText)),
+                    ),
+                    TextButton(
+                      onPressed: _reload,
+                      style: TextButton.styleFrom(foregroundColor: DesignLook.link),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                )
+              else if (parts == null)
+                LinearProgressIndicator(minHeight: 2, color: DesignLook.link)
+              else if (parts.isEmpty)
+                Text('None yet. Link a part to this machine from its bill in Purchases.', style: _small)
+              else
+                DesignRowCard(
+                  children: [
+                    for (final p in parts)
+                      InkWell(
+                        onTap: () => _openBill(p.billId),
+                        child: Padding(
+                          padding: _rowPadding,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: 4,
+                                  children: [
+                                    Text(p.item.description, style: _name),
+                                    Text(
+                                      'S/N ${p.serial.serialNo} · ${p.billNo} · ${formatBillDate(p.item.billDate)}',
+                                      style: _small.copyWith(fontFeatures: tabularFigures),
+                                    ),
+                                    WarrantyLabel(item: p.item),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded, size: 20, color: DesignInk.subtitle),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      );
+}
+
+// ── Engineers ────────────────────────────────────────────────
+
+class _Engineers extends StatelessWidget {
+  const _Engineers({required this.machine, required this.isAdmin});
   final InstalledMachine machine;
   final bool isAdmin;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return _SectionCard(
-      header: 'ASSIGNED ENGINEERS (${machine.engineers.length})',
-      children: [
-        if (machine.engineers.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Text('No engineers assigned.',
-                style: theme.textTheme.bodySmall,),
-          )
-        else
-          ...machine.engineers.asMap().entries.map((entry) {
-            final i = entry.key;
-            final eng = entry.value;
-
-            // Resolve color and label based on the active boolean field
-            final Color statusColor = eng.isAvailable 
-                ? AppColors.success 
-                : AppColors.warning;
-
-            return Column(
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: 'Engineers'),
+          if (machine.engineers.isEmpty)
+            Text('No engineers assigned', style: _small)
+          else
+            DesignRowCard(
               children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: AppColors.surface2,
-                      child: Text(
-                        eng.name.isNotEmpty ? eng.name[0].toUpperCase() : '?',
-                        style: theme.textTheme.labelMedium
-                            ?.copyWith(color: AppColors.textPrimary),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(eng.name, style: theme.textTheme.titleSmall),
-                          Text(
-                            eng.phone ?? 'No phone listed', // Safely fall back to phone or placeholder
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                for (final e in machine.engineers)
+                  Padding(
+                    padding: _rowPadding,
+                    child: Row(
                       children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 4,
+                            children: [
+                              Text(e.name, style: e.isActive ? _name : _name.copyWith(color: DesignInk.subtitle)),
+                              Text(
+                                '${e.phone ?? 'No phone number'} · ${e.statusLabel}',
+                                style: _small.copyWith(fontFeatures: tabularFigures),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          eng.statusLabel, // Uses the model's computed helper text ('Available' / 'On Assignment')
-                          style: theme.textTheme.labelSmall
-                              ?.copyWith(color: statusColor),
-                        ),
+                        if (isAdmin)
+                          IconButton(
+                            icon: const Icon(Icons.edit_rounded, size: 20),
+                            color: DesignInk.subtitle,
+                            tooltip: 'Edit engineer',
+                            onPressed: () => EngineerFormSheet.show(context, machineId: machine.id, engineer: e),
+                          ),
                       ],
                     ),
-                    if (isAdmin) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      IconButton(
-                        icon: const Icon(Icons.edit_rounded, size: 16),
-                        color: AppColors.textTertiary,
-                        tooltip: 'Edit engineer',
-                        onPressed: () => EngineerFormSheet.show(
-                          context,
-                          machineId: machine.id,
-                          engineer: eng,
-                        ),
-                        constraints: const BoxConstraints(),
-                        padding: const EdgeInsets.all(AppSpacing.xs),
-                      ),
-                    ],
-                  ],
-                ),
-                if (i < machine.engineers.length - 1)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                    child: Divider(height: 1),
                   ),
               ],
-            );
-          }),
-      ],
-    );
-  }
+            ),
+        ],
+      );
 }
-// ─────────────────────────────────────────────────────────────
-// Invoice card
-// ─────────────────────────────────────────────────────────────
 
-class _InvoiceCard extends StatelessWidget {
-  const _InvoiceCard({
-    required this.machine,
-    required this.onRequestUrl,
-    required this.onView,
-    this.signedUrl,
-  });
+// ── Invoice ──────────────────────────────────────────────────
 
+class _Invoice extends StatelessWidget {
+  const _Invoice({required this.machine, this.signedUrl});
   final InstalledMachine machine;
   final String? signedUrl;
-  final VoidCallback onRequestUrl;
-  final void Function(String url) onView;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fileName =
-        machine.invoiceUrl?.split('/').last ?? 'invoice.pdf';
-
-    return _SectionCard(
-      header: 'INVOICE / RECEIPT',
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppRadius.xs),
-              ),
-              child: const Icon(Icons.picture_as_pdf_rounded,
-                  color: AppColors.error, size: 22,),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(fileName,
-                      style: theme.textTheme.titleSmall,
-                      overflow: TextOverflow.ellipsis,),
-                  Text('PDF Document',
-                      style: theme.textTheme.bodySmall,),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        if (signedUrl == null)
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: onRequestUrl,
-              icon: const Icon(Icons.lock_open_rounded, size: 18),
-              label: const Text('Generate Secure Link'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-              ),
-            ),
-          )
-        else ...[
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => onView(signedUrl!),
-                  icon: const Icon(Icons.visibility_rounded, size: 18),
-                  label: const Text('View PDF'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    final uri = Uri.parse(signedUrl!);
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri,
-                          mode: LaunchMode.externalApplication,);
-                    } else {
-                      if (context.mounted) {
-                        AppFeedback.error(
-                            context, 'Cannot open URL.',);
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Download'),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Icon(Icons.timer_rounded,
-                  size: 12, color: AppColors.textTertiary,),
-              const SizedBox(width: 4),
-              Text('Link valid for 1 hour.',
-                  style: theme.textTheme.bodySmall,),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Shared helpers
-// ─────────────────────────────────────────────────────────────
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.children,
-    this.header,
-  }) : trailing = null;
-
-  final List<Widget> children;
-  final String? header;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (header != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  header!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.5,
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-                if (trailing != null) trailing!,
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          ...children,
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(label, style: theme.textTheme.bodySmall),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm, vertical: AppSpacing.xxs,),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: AppRadius.chip,
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
+  void _view(BuildContext context) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => InvoiceViewerScreen(
+            signedUrl: signedUrl!,
+            title: 'Invoice, ${machine.brand} ${machine.model}',
           ),
         ),
       );
+
+  Future<void> _download(BuildContext context) async {
+    final uri = Uri.parse(signedUrl!);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (context.mounted) {
+      AppFeedback.error(context, 'Could not open the invoice.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = machine.invoiceUrl!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Invoice'),
+        DesignCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(path.split('/').last, style: _name),
+              const SizedBox(height: 4),
+              Text(signedUrl == null ? 'PDF' : 'PDF, ready for 1 hour', style: _small),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: signedUrl == null
+                    ? [
+                        OutlinedButton(
+                          onPressed: () => context.read<MachinesBloc>().add(MachineInvoiceUrlRequested(path)),
+                          style: DesignLook.outlinePill(DesignInk.primary),
+                          child: const Text('Get invoice'),
+                        ),
+                      ]
+                    : [
+                        ElevatedButton(
+                          onPressed: () => _view(context),
+                          style: DesignLook.pill(DesignLook.action),
+                          child: const Text('View'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => _download(context),
+                          style: DesignLook.outlinePill(DesignInk.primary),
+                          child: const Text('Download'),
+                        ),
+                      ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

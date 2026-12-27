@@ -36,6 +36,9 @@ enum FacilityType {
   const FacilityType(this.label);
   final String label;
 
+  /// For the screen; [label] is what the database stores.
+  String get title => this == reseller ? 'Reseller' : label;
+
   static FacilityType fromString(String value) =>
       FacilityType.values.firstWhere(
         (e) => e.label.toLowerCase() == value.toLowerCase(),
@@ -67,6 +70,9 @@ class HospitalClient extends Equatable {
   final double? longitude;
   final DateTime? locationSetAt;
   final String? locationSetBy;
+
+  /// "Bogura, Rajshahi", or once when district and division share a name.
+  String get place => district.isEmpty || district == division.label ? division.label : '$district, ${division.label}';
 
   bool get hasLocation => latitude != null && longitude != null;
 

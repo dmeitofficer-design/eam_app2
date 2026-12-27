@@ -6,8 +6,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/design_type.dart';
 import '../../../core/utils/error_formatter.dart';
+import '../../../shared/widgets/design_kit.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../data/client_ledger.dart';
 import '../data/ledger_repository.dart';
 
@@ -26,18 +28,14 @@ class _ClientLedgerPanelState extends State<ClientLedgerPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Ledger', style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        Material(
-          color: AppColors.surface1,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.card, side: BorderSide(color: AppColors.surface2)),
-          clipBehavior: Clip.antiAlias,
+        const SectionHeader(title: 'Ledger'),
+        DesignCard(
+          padding: EdgeInsets.zero,
           child: ListTile(
-            leading: const Icon(Icons.account_balance_wallet_rounded, color: AppColors.accent),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             title: FutureBuilder<ClientLedger>(
               future: _future,
               builder: (_, s) => Text(
@@ -46,10 +44,15 @@ class _ClientLedgerPanelState extends State<ClientLedgerPanel> {
                     : s.hasData
                         ? balanceText(s.data!.balance)
                         : 'Loading…',
+                style: DesignType.elms(16, DesignInk.primary, FontWeight.w500),
               ),
             ),
-            subtitle: const Text('Opening due, advances, bills and payments'),
-            trailing: const Icon(Icons.chevron_right_rounded),
+            // On the text: the app's list color would override the tile's styles.
+            subtitle: Text(
+              'Opening due, advances, bills and payments',
+              style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400).copyWith(height: 1.35),
+            ),
+            trailing: Icon(Icons.chevron_right_rounded, color: DesignInk.subtitle),
             onTap: () async {
               await context.push('/clients/${widget.clientId}/ledger');
               if (mounted) setState(() => _future = _fetch());
