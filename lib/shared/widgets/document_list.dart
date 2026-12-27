@@ -87,25 +87,27 @@ class _DocumentListViewState<T> extends State<DocumentListView<T>> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 4,
-                          children: [
-                            Text(
-                              w.title,
-                              style: DesignType.elms(22, DesignInk.primary, FontWeight.w600)
-                                  .copyWith(fontFeatures: tabularFigures),
-                            ),
-                            Text(w.note, style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400)),
-                          ],
+                  HiddenWhileTyping(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 4,
+                            children: [
+                              Text(
+                                w.title,
+                                style: DesignType.elms(22, DesignInk.primary, FontWeight.w600)
+                                    .copyWith(fontFeatures: tabularFigures),
+                              ),
+                              Text(w.note, style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400)),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      ...w.actions,
-                    ],
+                        const SizedBox(width: AppSpacing.sm),
+                        ...w.actions,
+                      ],
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(

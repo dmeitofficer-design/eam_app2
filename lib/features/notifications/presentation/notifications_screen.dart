@@ -2,6 +2,7 @@
 
 import '../../../core/shell/shell_bar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -135,10 +136,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           DesignRowCard(
                             children: [
                               for (final n in items)
-                                _NotificationRow(
-                                  notification: n,
-                                  showDate: day == 'Earlier',
-                                  onTap: () => _open(n),
+                                Dismissible(
+                                  key: ValueKey(n.id),
+                                  background: const _ClearBackground(Alignment.centerLeft),
+                                  secondaryBackground: const _ClearBackground(Alignment.centerRight),
+                                  onDismissed: (_) {
+                                    HapticFeedback.lightImpact();
+                                    _guard(() => cubit.clear(n));
+                                  },
+                                  child: _NotificationRow(
+                                    notification: n,
+                                    showDate: day == 'Earlier',
+                                    onTap: () => _open(n),
+                                  ),
                                 ),
                             ],
                           ),
@@ -191,6 +201,20 @@ class _AllowPopUps extends StatelessWidget {
             ],
           ),
         ),
+      );
+}
+
+/// Shows behind a notification while it is swiped away.
+class _ClearBackground extends StatelessWidget {
+  const _ClearBackground(this.side);
+  final Alignment side;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: DesignLook.dangerText.withValues(alpha: 0.12),
+        alignment: side,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Text('Clear', style: DesignType.elms(15, DesignLook.dangerText, FontWeight.w500)),
       );
 }
 

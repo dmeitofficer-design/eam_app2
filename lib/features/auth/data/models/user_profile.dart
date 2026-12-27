@@ -143,11 +143,10 @@ class UserProfile extends Equatable {
   List<Object?> get props => [id, fullName, email, role, isBanned];
 }
 
-/// First word of a person's name, for compact "updated by" labels.
-String firstNameOf(String? name) {
+/// A person's whole name for "added by" lines; the first word alone is
+/// often just "Md.".
+String personName(String? name) {
   final trimmed = name?.trim() ?? '';
-  if (trimmed.isEmpty) return '';
-  final first = trimmed.split(RegExp(r'\s+')).first;
   // Emails stored as a fallback name: show the part before '@'.
-  return first.split('@').first;
+  return trimmed.contains(' ') ? trimmed : trimmed.split('@').first;
 }

@@ -186,9 +186,9 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
     final wide = MediaQuery.sizeOf(context).width >= AppConstants.tabletBreakpoint;
     final rows = l.rows;
 
-    Widget button(String label, IconData icon, VoidCallback onPressed) => OutlinedButton.icon(
+    Widget button(String label, Widget icon, VoidCallback onPressed) => OutlinedButton.icon(
           onPressed: _busy ? null : onPressed,
-          icon: Icon(icon, size: 18),
+          icon: IconTheme.merge(data: const IconThemeData(size: 18), child: icon),
           label: Text(label),
         );
 
@@ -232,13 +232,13 @@ class _ClientLedgerScreenState extends State<ClientLedgerScreen> {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: [
-                button('Record advance', Icons.savings_rounded, () => _add(LedgerKind.advance)),
-                button('Add opening due', Icons.history_rounded, () => _add(LedgerKind.openingDue)),
+                button('Record advance', const AdvanceIcon(), () => _add(LedgerKind.advance)),
+                button('Add opening due', const Icon(Icons.history_rounded), () => _add(LedgerKind.openingDue)),
                 if (l.oldDueLeft > 0)
-                  button('Record old due payment', Icons.payments_rounded,
+                  button('Record old due payment', const Icon(Icons.payments_rounded),
                       () => _add(LedgerKind.duePayment, max: l.oldDueLeft),),
                 if (l.oldDueLeft > 0 && l.unusedAdvance > 0)
-                  button('Use advance on old due', Icons.swap_horiz_rounded, () => _useOnOldDue(l)),
+                  button('Use advance on old due', const Icon(Icons.swap_horiz_rounded), () => _useOnOldDue(l)),
               ],
             ),
           ],

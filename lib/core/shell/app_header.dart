@@ -22,6 +22,7 @@ import '../theme/app_theme.dart';
 import '../theme/design_type.dart';
 import '../theme/theme_controller.dart';
 import 'portal.dart';
+import 'section_wheel.dart';
 import 'shell_bar.dart';
 
 /// Title color of the design (#00DFD5).
@@ -130,26 +131,7 @@ class AppTopBar extends StatelessWidget {
                   child: page?.title == null && (sections?.length ?? 0) > 1
                       ? Align(
                           alignment: Alignment.centerLeft,
-                          child: PopupMenuButton<String>(
-                            tooltip: 'Portal section',
-                            position: PopupMenuPosition.under,
-                            onSelected: (path) => context.go(path),
-                            itemBuilder: (_) => [
-                              for (final (label, path, on) in sections!)
-                                PopupMenuItem(
-                                  value: path,
-                                  enabled: !on,
-                                  child: Text(label, style: TextStyle(fontWeight: on ? FontWeight.w800 : null)),
-                                ),
-                            ],
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: big)),
-                                const Icon(Icons.keyboard_arrow_down_rounded, color: headerCyan),
-                              ],
-                            ),
-                          ),
+                          child: SectionWheel(title: title, sections: sections!, style: big),
                         )
                       : page?.title == null
                           ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: big)

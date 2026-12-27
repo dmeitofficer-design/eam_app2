@@ -213,6 +213,42 @@ class DesignCard extends StatelessWidget {
       );
 }
 
+/// Gone while the on-screen keyboard is open: what stands above a search
+/// field leaves its room to the results on a phone.
+class HiddenWhileTyping extends StatefulWidget {
+  const HiddenWhileTyping({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<HiddenWhileTyping> createState() => _HiddenWhileTypingState();
+}
+
+class _HiddenWhileTypingState extends State<HiddenWhileTyping> with WidgetsBindingObserver {
+  bool _typing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // From the view: inside a Scaffold the MediaQuery no longer has the keyboard.
+  @override
+  void didChangeMetrics() {
+    final typing = View.of(context).viewInsets.bottom > 0;
+    if (typing != _typing) setState(() => _typing = typing);
+  }
+
+  @override
+  Widget build(BuildContext context) => Offstage(offstage: _typing, child: widget.child);
+}
+
 /// Text, fields and buttons of the form pages (bills, settings) and their sheets.
 class DesignFormTheme extends StatelessWidget {
   const DesignFormTheme({super.key, required this.child});

@@ -107,17 +107,19 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(child: _summary(bills)),
-                      const SizedBox(width: AppSpacing.sm),
-                      ElevatedButton.icon(
-                        onPressed: _addBill,
-                        icon: const Icon(Icons.add_rounded, size: 20),
-                        label: const Text('Add bill'),
-                        style: DesignLook.pill(DesignLook.action, height: 44),
-                      ),
-                    ],
+                  HiddenWhileTyping(
+                    child: Row(
+                      children: [
+                        Expanded(child: _summary(bills)),
+                        const SizedBox(width: AppSpacing.sm),
+                        ElevatedButton.icon(
+                          onPressed: _addBill,
+                          icon: const Icon(Icons.add_rounded, size: 20),
+                          label: const Text('Add bill'),
+                          style: DesignLook.pill(DesignLook.action, height: 44),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shimmer/shimmer.dart';
+import '../../../../shared/widgets/design_kit.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/widgets/error_state_widget.dart';
@@ -137,52 +138,54 @@ class _ClientsScreenState extends State<ClientsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Title · sort ··· Add Client
-                  Row(
-                    children: [
-                      Expanded(
-                        child: BlocBuilder<ClientsBloc, ClientsState>(
-                          buildWhen: (p, c) =>
-                              p.total != c.total || p.sort != c.sort || p.isLoading != c.isLoading,
-                          builder: (context, state) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _SortButton(
-                                    current: state.sort,
-                                    loading: state.isLoading && state.sort.needsCounts,
-                                    onSelected: (s) => _bloc.add(ClientsSortChanged(s)),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                '${state.total} facilities · ${state.sort.label}',
-                                style: theme.textTheme.bodyMedium,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      if (canAdd)
-                        Tooltip(
-                          message: 'Hold to download the list as Excel',
-                          child: ElevatedButton.icon(
-                            onPressed: _openAddClient,
-                            onLongPress: _openExport,
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Add Client'),
-                            style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(0, 44),
-                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                              shape: const StadiumBorder(),
+                  HiddenWhileTyping(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: BlocBuilder<ClientsBloc, ClientsState>(
+                            buildWhen: (p, c) =>
+                                p.total != c.total || p.sort != c.sort || p.isLoading != c.isLoading,
+                            builder: (context, state) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _SortButton(
+                                      current: state.sort,
+                                      loading: state.isLoading && state.sort.needsCounts,
+                                      onSelected: (s) => _bloc.add(ClientsSortChanged(s)),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  '${state.total} facilities · ${state.sort.label}',
+                                  style: theme.textTheme.bodyMedium,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                    ],
+                        const SizedBox(width: AppSpacing.sm),
+                        if (canAdd)
+                          Tooltip(
+                            message: 'Hold to download the list as Excel',
+                            child: ElevatedButton.icon(
+                              onPressed: _openAddClient,
+                              onLongPress: _openExport,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Add Client'),
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                                shape: const StadiumBorder(),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
 

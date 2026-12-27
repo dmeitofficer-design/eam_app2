@@ -20,6 +20,7 @@ import '../../features/clients/presentation/bloc/clients_bloc.dart';
 import 'app_header.dart';
 import 'offline_banner.dart';
 import 'portal.dart';
+import 'section_wheel.dart';
 import 'shell_bar.dart';
 import 'side_menu.dart';
 
@@ -44,12 +45,24 @@ class AppShell extends StatelessWidget {
       const _NavDest(svg: 'nav_dashboard', label: 'Dashboard', path: '/dashboard'),
       const _NavDest(svg: 'nav_clients', label: 'Clients', path: '/clients'),
       if (hasPortal)
-        _NavDest(svg: 'nav_challans', label: 'Portal', path: portalHome(context)),
+        _NavDest(
+          svg: 'nav_challans',
+          label: 'Portal',
+          path: portalHome(context),
+          wheel: portalSections(context, location),
+        ),
       _NavDest(
         svg: 'nav_menu',
         label: 'Menu',
         path: _menuPath,
         badge: isAdmin ? awaitingReview : 0,
+        // The menu itself comes first: a slow tap still opens it.
+        wheel: [
+          ('Menu', _menuPath, false),
+          ('Notifications', '/notifications', false),
+          if (isAdmin) ('Approvals', '/approvals', false),
+          ('My Profile', '/profile', false),
+        ],
       ),
     ];
     var selectedIdx = inPortal(location)
@@ -59,7 +72,13 @@ class AppShell extends StatelessWidget {
     if (selectedIdx < 0) selectedIdx = menuPaths.any(location.startsWith) ? destinations.length - 1 : 0;
 
     // The shell's header takes the status bar inset; pages below it don't.
-    final page = ShellScope(child: MediaQuery.removePadding(context: context, removeTop: true, child: child));
+    // Read below the shell's Scaffold: above it the keyboard's height is still
+    // in the MediaQuery, and every page would make room for it a second time.
+    final page = ShellScope(
+      child: Builder(
+        builder: (context) => MediaQuery.removePadding(context: context, removeTop: true, child: child),
+      ),
+    );
     final header = [
       AppTopBar(
         title: pageTitle(location),
@@ -98,6 +117,19 @@ void _openDest(BuildContext context, _NavDest dest) {
     showSideMenu(context);
   } else {
     context.go(dest.path);
+  }
+}
+
+/// A page picked on the wheel of a bottom bar button.
+void _openFromWheel(BuildContext context, String path) {
+  final router = GoRouter.of(context);
+  if (path == _menuPath) {
+    showSideMenu(context);
+  } else if (!menuPaths.contains(path)) {
+    router.go(path);
+  } else if (router.state.matchedLocation != path) {
+    // Pushed, so back returns to the page the wheel was opened on.
+    router.push(path);
   }
 }
 
@@ -366,6 +398,16 @@ class _BottomBar extends StatelessWidget {
 
   static const double height = 67;
 
+  /// Hold and slide up for the pages behind a button, where there are some.
+  Widget _held(BuildContext context, _NavDest dest, Widget item) => dest.wheel.length < 2
+      ? item
+      : HoldWheel(
+          above: true,
+          pages: dest.wheel,
+          onPick: (path) => _openFromWheel(context, path),
+          builder: (_, __) => item,
+        );
+
   @override
   Widget build(BuildContext context) {
     final isDark = ThemeController.isDarkMode;
@@ -404,13 +446,17 @@ class _BottomBar extends StatelessWidget {
                     children: [
                       for (var i = 0; i < destinations.length; i++)
                         Expanded(
-                          child: _BarItem(
-                            dest: destinations[i],
-                            selected: i == selectedIndex,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              if (i != selectedIndex || destinations[i].path == _menuPath) onSelect(i);
-                            },
+                          child: _held(
+                            context,
+                            destinations[i],
+                            _BarItem(
+                              dest: destinations[i],
+                              selected: i == selectedIndex,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                if (i != selectedIndex || destinations[i].path == _menuPath) onSelect(i);
+                              },
+                            ),
                           ),
                         ),
                     ],
@@ -458,6 +504,7 @@ class _BarItemState extends State<_BarItem> {
       button: true,
       selected: widget.selected,
       label: dest.label,
+      hint: dest.wheel.length < 2 ? null : 'Hold and slide up for its pages',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _set(true),
@@ -516,8 +563,12 @@ class _NavDest {
     required this.label,
     required this.path,
     this.badge = 0,
+    this.wheel = const [],
   });
   final int badge;
+
+  /// Bottom bar: the pages to pick from while the button is held.
+  final List<WheelPage> wheel;
 
   /// Bottom bar icon in assets/icons/dashboard.
   final String svg;

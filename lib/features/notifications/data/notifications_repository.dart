@@ -95,6 +95,10 @@ class NotificationsRepository {
   Future<void> unregisterPushToken(String token) =>
       _client.rpc('unregister_push_token', params: {'p_token': token});
 
+  Future<void> clear(String id) async {
+    await _client.from(_table).delete().eq('id', id);
+  }
+
   Future<void> clearAll() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return;

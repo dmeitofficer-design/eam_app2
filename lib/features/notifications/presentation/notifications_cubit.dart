@@ -59,6 +59,10 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   Set<String>? _seen;
   UserProfile? _profile;
 
+  /// Swiped away; a refresh that started before the delete must not bring
+  /// them back.
+  final _cleared = <String>{};
+
   void _onAuth(AuthState auth) {
     final profile = auth is AuthAuthenticated ? auth.profile : null;
     if (profile?.id == _profile?.id && profile?.role == _profile?.role) return;
@@ -96,7 +100,10 @@ class NotificationsCubit extends Cubit<NotificationsState> {
           ? await _approvals.countAwaitingReview(superAdmin: profile.isSuperAdmin)
           : 0;
       if (!isClosed && _profile?.id == profile.id) {
-        emit(NotificationsState(items: items, awaitingReview: awaiting));
+        emit(NotificationsState(
+          items: [for (final n in items) if (!_cleared.contains(n.id)) n],
+          awaitingReview: awaiting,
+        ));
       }
     } catch (_) {
       // Offline or signed out mid-request: keep what we have, retry next tick.
@@ -129,6 +136,27 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   Future<void> markAllRead() async {
     await _repo.markAllRead();
     await refresh();
+  }
+
+  /// Removes one at once; it comes back when the server can't delete it.
+  Future<void> clear(AppNotification n) async {
+    _cleared.add(n.id);
+    emit(NotificationsState(
+      items: [for (final item in state.items) if (item.id != n.id) item],
+      awaitingReview: state.awaitingReview,
+    ));
+    try {
+      await _repo.clear(n.id);
+    } catch (_) {
+      _cleared.remove(n.id);
+      if (!isClosed && !state.items.any((item) => item.id == n.id)) {
+        emit(NotificationsState(
+          items: [...state.items, n]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+          awaitingReview: state.awaitingReview,
+        ));
+      }
+      rethrow;
+    }
   }
 
   Future<void> clearAll() async {
