@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
+import '../../../../core/utils/error_formatter.dart';
+import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/document_list.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../data/models/service_entry.dart';
 import '../../data/repositories/clients_repository.dart';
@@ -21,46 +25,36 @@ class ServiceHistoryPanel extends StatefulWidget {
 class _ServiceHistoryPanelState extends State<ServiceHistoryPanel> {
   late Future<List<ServiceEntry>> _future = _load();
 
-  Future<List<ServiceEntry>> _load() =>
-      context.read<ClientsRepository>().getServiceHistory(widget.clientId);
+  Future<List<ServiceEntry>> _load() => context.read<ClientsRepository>().getServiceHistory(widget.clientId);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final small = DesignType.elms(15, DesignInk.subtitle, FontWeight.w400);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Service history',
           trailing: IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: Icon(Icons.refresh_rounded, size: 20, color: DesignInk.subtitle),
             tooltip: 'Reload',
             onPressed: () => setState(() => _future = _load()),
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
         FutureBuilder<List<ServiceEntry>>(
           future: _future,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done) {
-              return const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Center(child: CircularProgressIndicator()),
-              );
+              return Center(child: CircularProgressIndicator(color: DesignLook.link));
             }
             if (snap.hasError) {
-              return Text('${snap.error}', style: theme.textTheme.bodySmall);
+              return Text(ErrorFormatter.format(snap.error!), style: small);
             }
             final entries = snap.data!;
             if (entries.isEmpty) {
-              return Text(
-                'No visits or jobs from smartHr yet.',
-                style: theme.textTheme.bodySmall,
-              );
+              return Text('No visits or jobs from smartHr yet', style: small);
             }
-            return Column(
-              children: [for (final e in entries) _EntryTile(entry: e)],
-            );
+            return DesignRowCard(children: [for (final e in entries) _EntryTile(entry: e)]);
           },
         ),
       ],
@@ -74,38 +68,39 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final fmt = DateFormat('d MMM yyyy');
-    final when = entry.endDate != null
-        ? '${fmt.format(entry.date)} – ${fmt.format(entry.endDate!)}'
-        : fmt.format(entry.date);
+    final when =
+        entry.endDate != null ? '${fmt.format(entry.date)} to ${fmt.format(entry.endDate!)}' : fmt.format(entry.date);
     final what = [entry.kindLabel, if (entry.jobType != null) entry.jobType!].join(' · ');
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surface2),
-      ),
-      child: Column(
+    final small = DesignType.elms(14, DesignInk.subtitle, FontWeight.w400).copyWith(height: 1.35);
+    final report = entry.report?.trim() ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(when, style: theme.textTheme.labelLarge)),
-              Text('$what · ${entry.status}', style: theme.textTheme.labelSmall),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  entry.title.isEmpty ? what : entry.title,
+                  style: DesignType.elms(16, DesignInk.primary, FontWeight.w500),
+                ),
+                Text([when, if (entry.title.isNotEmpty) what].join(' · '), style: small),
+                if (entry.staff.isNotEmpty) Text(entry.staff.join(', '), style: small),
+                if (report.isNotEmpty)
+                  Text(
+                    report,
+                    style: DesignType.elms(15, DesignInk.primary, FontWeight.w400).copyWith(height: 1.35),
+                  ),
+              ],
+            ),
           ),
-          if (entry.title.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(entry.title, style: theme.textTheme.bodyMedium),
-          ],
-          if (entry.staff.isNotEmpty)
-            Text(entry.staff.join(', '), style: theme.textTheme.bodySmall),
-          if (entry.report != null && entry.report!.trim().isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(entry.report!, style: theme.textTheme.bodySmall),
+          if (entry.status.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.md),
+            DocStatus(('${entry.status[0].toUpperCase()}${entry.status.substring(1)}', DesignInk.subtitle)),
           ],
         ],
       ),

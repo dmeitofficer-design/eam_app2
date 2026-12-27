@@ -7,9 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../../../shared/widgets/design_kit.dart';
+import '../../../../shared/widgets/section_header.dart';
 import '../../data/models/delivery_challan.dart';
 import '../../data/repositories/challans_repository.dart';
 import '../screens/challans_screen.dart';
@@ -29,19 +30,18 @@ class _ClientChallansPanelState extends State<ClientChallansPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final small = DesignType.elms(15, DesignInk.subtitle, FontWeight.w400);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Delivery challans', style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
+        const SectionHeader(title: 'Delivery challans'),
         FutureBuilder<List<DeliveryChallan>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.hasError) return Text(ErrorFormatter.format(snap.error!), style: theme.textTheme.bodySmall);
+            if (snap.hasError) return Text(ErrorFormatter.format(snap.error!), style: small);
             final list = snap.data;
-            if (list == null) return const LinearProgressIndicator();
-            if (list.isEmpty) return Text('No challans for this client yet', style: theme.textTheme.bodySmall);
+            if (list == null) return LinearProgressIndicator(color: DesignLook.link);
+            if (list.isEmpty) return Text('No challans for this client yet', style: small);
             return DesignRowCard(
               children: [
                 for (final c in list)

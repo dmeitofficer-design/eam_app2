@@ -1,31 +1,36 @@
 // lib/shared/widgets/section_header.dart
 
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/design_type.dart';
 
+/// Title above a card on the client page, with its button on the right.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader({super.key, required this.title, this.trailing});
+  const SectionHeader({super.key, required this.title, this.note, this.trailing});
   final String title;
+  final String? note;
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          title.toUpperCase(),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            letterSpacing: 1.5,
-            color: AppColors.textTertiary,
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Text(title, style: DesignType.elms(18, DesignInk.primary, FontWeight.w600)),
+                    if (note != null) Text(note!, style: DesignType.elms(14, DesignInk.subtitle, FontWeight.w400)),
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing!,
+            ],
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        const Expanded(child: Divider()),
-        if (trailing != null) ...[
-          const SizedBox(width: AppSpacing.sm),
-          trailing!,
-        ],
-      ],
-    );
-  }
+      );
 }

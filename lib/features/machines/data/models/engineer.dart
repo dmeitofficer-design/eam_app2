@@ -23,8 +23,8 @@ class Engineer extends Equatable {
     required this.createdAt,
   });
 
-  /// Compatibility label used by list views showing availability.
-  String get statusLabel => isAvailable ? 'Available' : 'On Assignment';
+  /// Someone who left is saved as unavailable too, so that comes first.
+  String get statusLabel => !isActive ? 'Inactive' : isAvailable ? 'Available' : 'On assignment';
 
   factory Engineer.fromJson(Map<String, dynamic> json) => Engineer(
         id: json['id'] as String,

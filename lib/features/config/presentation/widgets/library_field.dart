@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/design_type.dart';
 import '../../data/models/machine_config.dart';
 import '../bloc/config_bloc.dart';
 
@@ -96,6 +97,7 @@ class LibraryField extends StatefulWidget {
     required this.options,
     required this.onChanged,
     this.onPicked,
+    this.label,
     this.hint,
     this.validator,
     this.prefixIcon,
@@ -109,6 +111,7 @@ class LibraryField extends StatefulWidget {
 
   /// A suggestion was picked (after [onChanged]).
   final ValueChanged<LibraryOption>? onPicked;
+  final String? label;
   final String? hint;
   final FormFieldValidator<String>? validator;
   final IconData? prefixIcon;
@@ -155,6 +158,7 @@ class _LibraryFieldState extends State<LibraryField> {
           onChanged: widget.onChanged,
           validator: widget.validator,
           decoration: InputDecoration(
+            labelText: widget.label,
             hintText: widget.hint,
             prefixIcon: widget.prefixIcon == null
                 ? null
@@ -163,11 +167,11 @@ class _LibraryFieldState extends State<LibraryField> {
               valueListenable: ctrl,
               builder: (_, v, __) => v.text.isEmpty
                   ? Icon(Icons.arrow_drop_down_rounded,
-                      size: 24, color: AppColors.textTertiary,)
+                      size: 24, color: DesignInk.subtitle,)
                   : IconButton(
                       tooltip: 'Clear',
                       icon: const Icon(Icons.close_rounded, size: 18),
-                      color: AppColors.textTertiary,
+                      color: DesignInk.subtitle,
                       onPressed: () {
                         ctrl.clear();
                         widget.onChanged('');

@@ -5,7 +5,6 @@
 // filters first rank a light id list, then load those ids page by page.
 
 import 'package:equatable/equatable.dart';
-import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/utils/error_formatter.dart';
 import '../../data/models/hospital_client.dart';
@@ -13,17 +12,16 @@ import '../../data/repositories/clients_repository.dart';
 
 /// Client list orders offered by the sort menu.
 enum ClientSort {
-  newest('Last added', Icons.schedule_rounded),
-  oldest('First added', Icons.history_rounded),
-  nameAsc('Name A–Z', Icons.sort_by_alpha_rounded),
-  nameDesc('Name Z–A', Icons.sort_by_alpha_rounded),
-  mostInstalls('Most installations', Icons.trending_up_rounded),
-  fewestInstalls('Fewest installations', Icons.trending_down_rounded),
-  warrantyExpired('Warranty expired', Icons.gpp_bad_rounded);
+  newest('Last added'),
+  oldest('First added'),
+  nameAsc('Name A–Z'),
+  nameDesc('Name Z–A'),
+  mostInstalls('Most installations'),
+  fewestInstalls('Fewest installations'),
+  warrantyExpired('Warranty expired');
 
-  const ClientSort(this.label, this.icon);
+  const ClientSort(this.label);
   final String label;
-  final IconData icon;
 
   bool get needsCounts => this == mostInstalls || this == fewestInstalls || this == warrantyExpired;
 }

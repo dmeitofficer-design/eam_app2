@@ -46,7 +46,7 @@ class AppShell extends StatelessWidget {
       const _NavDest(svg: 'nav_clients', label: 'Clients', path: '/clients'),
       if (hasPortal)
         _NavDest(
-          svg: 'nav_challans',
+          svg: 'nav_portal',
           label: 'Portal',
           path: portalHome(context),
           wheel: portalSections(context, location),
